@@ -105,17 +105,36 @@ ASCII letters, so text containing no transformable letters may remain unchanged.
 
 The bot posts a replacement with the author's display name and avatar using a bot-owned webhook, with
 mentions and link previews suppressed, then deletes the original only after Discord confirms publication.
-The author and message IDs are logged for moderation; message text is not logged or stored. Messages
+For two minutes, anyone who can react in the channel can use 👁️ to reveal the original text publicly
+in an embed on the replacement, and the original author can use 💣 to delete the replacement,
+whether or not the text has been revealed. The deletion reaction expires after two minutes and does
+not work after a restart; the reaction may remain visible in that case. The bot keeps the original
+only in a bounded in-memory cache for up to two minutes; a restart loses it. Once revealed, anyone in
+the channel can use 🙈 to hide and remove the original embed. It can be revealed again with 👁️ until
+the original two-minute window expires; the window does not restart. Hiding is also limited to that
+window and does not work after a restart; control reactions may remain visible but inactive after a
+restart. After expiry, the embed remains in its last state until the webhook message is deleted;
+an action started before the deadline may finish afterward.
+Link previews may also become visible while the embed is revealed because Discord's embed
+suppression is lifted; hiding suppresses them again.
+Message text is not logged or persisted by ProtoSeal, while author and message IDs are logged for
+moderation. Messages
 with attachments, embeds, replies, stickers, polls, components, voice messages or threads are not
 replaced. If publication or permissions fail, the original is retained; if deletion fails after
 publication, both messages may remain. To limit concurrent operations, a message arriving while another
 message in the same channel is being processed is left unchanged. The bot checks for edits before
 publication and deletion, but Discord does not offer an atomic replace operation.
 
+If adding either temporary control reaction fails, the original is retained and the bot attempts to remove the
+replacement. The bot removes all 👁️ reactions after reveal, all 🙈 reactions after hiding, and
+all three control reactions at expiry, including those added by other members. Hiding also cleans up
+any remaining 👁️ reactions;
+if the original is still available, the bot adds 👁️ again. Unrelated reactions are left untouched.
+
 The operator must enable the privileged **Message Content Intent** in the Discord Developer Portal;
 Discord's verification requirements may apply to larger bots. In enabled channels, the bot requires
-View Channel, Read Message History, Send Messages, Manage Messages and Manage Webhooks. Do not enable the feature before
-informing members that their messages can be replaced.
+View Channel, Read Message History, Send Messages, Add Reactions, Manage Messages and Manage Webhooks.
+Do not enable the feature before informing members that their messages can be replaced and revealed.
 
 ### Donations
 

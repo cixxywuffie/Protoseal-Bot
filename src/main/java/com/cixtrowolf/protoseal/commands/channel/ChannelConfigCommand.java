@@ -59,7 +59,10 @@ public class ChannelConfigCommand implements SlashCommandInterface {
                     .then(event.reply("Gag speech effect " + (enabled.get() ? "enabled" : "disabled")
                             + " for this server. When enabled, eligible messages in NSFW channels may be replaced"
                             + " by a webhook; the bot needs View Channel, Read Message History, Send Messages,"
-                            + " Manage Messages and Manage Webhooks.").withEphemeral(true));
+                            + " Add Reactions, Manage Messages and Manage Webhooks."
+                            + " Anyone in the channel can reveal the original text within two minutes"
+                            + " and hide it within the same two minutes; the author can delete the replacement within two minutes.")
+                            .withEphemeral(true));
         }
         if ("list".equals(action)) {
             return blocking(() -> new ConfigStatus(channelService.listBlocked(guildId), speechSettings.isEnabled(guildId)))
