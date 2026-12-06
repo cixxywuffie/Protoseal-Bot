@@ -2,6 +2,7 @@ package com.cixtrowolf.protoseal.listeners;
 
 import com.cixtrowolf.protoseal.persistence.channel.GuildChannelService;
 import com.cixtrowolf.protoseal.persistence.channel.GuildSpeechSettingsService;
+import com.cixtrowolf.protoseal.speech.GagOriginalRevealService;
 import com.cixtrowolf.protoseal.speech.GagSpeechService;
 import com.cixtrowolf.protoseal.speech.WebhookProxyService;
 import discord4j.core.GatewayDiscordClient;
@@ -36,14 +37,17 @@ public class GagSpeechListener {
     private final GuildChannelService channels;
     private final GagSpeechService speech;
     private final WebhookProxyService webhooks;
+    private final GagOriginalRevealService originals;
 
     public GagSpeechListener(GatewayDiscordClient client, GuildSpeechSettingsService settings,
-                             GuildChannelService channels, GagSpeechService speech, WebhookProxyService webhooks) {
+                             GuildChannelService channels, GagSpeechService speech, WebhookProxyService webhooks,
+                             GagOriginalRevealService originals) {
         this.client = client;
         this.settings = settings;
         this.channels = channels;
         this.speech = speech;
         this.webhooks = webhooks;
+        this.originals = originals;
         client.on(MessageCreateEvent.class, this::handle).subscribe();
     }
 
@@ -80,6 +84,7 @@ public class GagSpeechListener {
                                     if (!permissions.contains(Permission.VIEW_CHANNEL)
                                             || !permissions.contains(Permission.SEND_MESSAGES)
                                             || !permissions.contains(Permission.READ_MESSAGE_HISTORY)
+                                            || !permissions.contains(Permission.ADD_REACTIONS)
                                             || !permissions.contains(Permission.MANAGE_WEBHOOKS)
                                             || !permissions.contains(Permission.MANAGE_MESSAGES)) {
                                         warn(channelId, "missing channel permissions");
@@ -97,21 +102,36 @@ public class GagSpeechListener {
                                             .flatMap(replacement -> {
                                                 LOGGER.info("Gag speech proxied guildId={} channelId={} authorId={} originalId={} replacementId={}",
                                                         guildId, channelId, userId, messageId, replacement.getId());
-                                                return channel.getMessageById(message.getId(), EntityRetrievalStrategy.REST)
+                                                return originals.prepare(replacement, guildId, channelId,
+                                                                event.getMember().get(), message.getContent())
+                                                        .onErrorResume(error -> {
+                                                            LOGGER.warn("Gag speech reveal setup failed channelId={} replacementId={} errorType={}",
+                                                                    channelId, replacement.getId(), error.getClass().getSimpleName());
+                                                            return replacement.delete()
+                                                                    .onErrorResume(deleteError -> {
+                                                                        LOGGER.warn("Gag speech replacement cleanup failed channelId={} replacementId={} errorType={}",
+                                                                                channelId, replacement.getId(), deleteError.getClass().getSimpleName());
+                                                                        return Mono.empty();
+                                                                    })
+                                                                    .then(Mono.error(error));
+                                                        })
+                                                        .then(channel.getMessageById(message.getId(), EntityRetrievalStrategy.REST)
+                                                        .switchIfEmpty(Mono.error(new IllegalStateException("Original message unavailable")))
                                                         .flatMap(current -> {
                                                             if (!unchanged(message, current)) {
                                                                 LOGGER.warn("Gag speech original changed after publication channelId={} originalId={} replacementId={}",
                                                                         channelId, messageId, replacement.getId());
-                                                                return Mono.empty();
+                                                                return originals.discard(replacement);
                                                             }
-                                                            return current.delete();
+                                                            return current.delete()
+                                                                    .then(Mono.defer(() -> originals.activate(replacement.getId())));
                                                         })
                                                         .onErrorResume(error -> {
                                                             LOGGER.warn("Gag speech original deletion failed guildId={} channelId={} originalId={} replacementId={} errorType={}",
                                                                     guildId, channelId, messageId, replacement.getId(),
                                                                     error.getClass().getSimpleName());
-                                                            return Mono.empty();
-                                                        });
+                                                            return originals.discard(replacement);
+                                                        }));
                                             });
                                 })).then().doFinally(signal -> release(channelId));
                 }))

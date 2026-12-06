@@ -8,6 +8,7 @@ import com.cixtrowolf.protoseal.listeners.GagSpeechListener;
 import com.cixtrowolf.protoseal.listeners.PermalockConfirmationListener;
 import com.cixtrowolf.protoseal.listeners.SlashCommandListener;
 import com.cixtrowolf.protoseal.listeners.MemberLeaveListener;
+import com.cixtrowolf.protoseal.speech.GagOriginalRevealService;
 import discord4j.core.GatewayDiscordClient;
 import discord4j.rest.RestClient;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,9 @@ class ProtoSealApplicationTests {
 
 	@MockitoBean
 	private GagSpeechListener gagSpeechListener;
+
+	@MockitoBean
+	private GagOriginalRevealService gagOriginalRevealService;
 
 	@MockitoBean
 	private GlobalCommandRegistrar globalCommandRegistrar;
