@@ -8,6 +8,7 @@ import com.cixtrowolf.protoseal.listeners.GagSpeechListener;
 import com.cixtrowolf.protoseal.listeners.PermalockConfirmationListener;
 import com.cixtrowolf.protoseal.listeners.SlashCommandListener;
 import com.cixtrowolf.protoseal.listeners.MemberLeaveListener;
+import com.cixtrowolf.protoseal.listeners.ToySuitButtonListener;
 import com.cixtrowolf.protoseal.speech.GagOriginalRevealService;
 import discord4j.core.GatewayDiscordClient;
 import discord4j.rest.RestClient;
@@ -39,6 +40,9 @@ class ProtoSealApplicationTests {
 
 	@MockitoBean
 	private PermalockConfirmationListener permalockConfirmationListener;
+
+	@MockitoBean
+	private ToySuitButtonListener toySuitButtonListener;
 
 	@MockitoBean
 	private MemberLeaveListener memberLeaveListener;

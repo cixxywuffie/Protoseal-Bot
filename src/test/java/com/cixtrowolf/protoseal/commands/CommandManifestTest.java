@@ -23,11 +23,11 @@ class CommandManifestTest {
     private static final Set<String> NSFW_COMMANDS = Set.of(
             "armcuffs", "blindfold", "chastity", "gag", "help", "hood", "legcuffs",
             "lock", "mitts", "rdstatus", "straitjacket", "suits", "collar", "confine",
-            "nametag", "leash", "timelock", "encase");
+            "nametag", "leash", "timelock", "encase", "toysuit");
     private static final Set<String> COMMANDS = Set.of(
             "about", "adminhelp", "armcuffs", "blindfold", "channelconfig", "chastity", "consent", "consentreset", "donate",
             "gag", "help", "hood", "legcuffs", "lock", "mitts", "rdstatus", "safeword",
-            "straitjacket", "suits", "collar", "confine", "nametag", "leash", "timelock", "encase");
+            "straitjacket", "suits", "collar", "confine", "nametag", "leash", "timelock", "encase", "toysuit");
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
@@ -95,6 +95,26 @@ class CommandManifestTest {
         option.path("choices").forEach(choice -> choices.add(choice.path("value").asText()));
         assertEquals(Stream.of(GagIntensity.values()).map(Enum::name)
                 .collect(java.util.stream.Collectors.toSet()), choices);
+    }
+
+    @Test
+    void toySuitManifestRequiresTargetAndActionAndProvidesOptionalRank() throws IOException {
+        JsonNode manifest = readManifest("toysuit");
+        JsonNode target = findOption(manifest, "target");
+        JsonNode action = findOption(manifest, "action");
+        JsonNode rank = findOption(manifest, "rank");
+        assertEquals(6, target.path("type").asInt());
+        assertTrue(target.path("required").asBoolean());
+        assertEquals(3, action.path("type").asInt());
+        assertTrue(action.path("required").asBoolean());
+        assertEquals(3, rank.path("type").asInt());
+        assertFalse(rank.path("required").asBoolean());
+        Set<String> actions = new HashSet<>();
+        action.path("choices").forEach(choice -> actions.add(choice.path("value").asText()));
+        assertEquals(Set.of("APPLY", "REMOVE"), actions);
+        Set<String> ranks = new HashSet<>();
+        rank.path("choices").forEach(choice -> ranks.add(choice.path("value").asText()));
+        assertEquals(Set.of("ALPHA", "BETA", "OMEGA"), ranks);
     }
 
     @Test

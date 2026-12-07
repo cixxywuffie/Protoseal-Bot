@@ -44,6 +44,7 @@ public class NameTagCommand implements SlashCommandInterface {
                             : otherNameTagMessage(actor, target, label));
                     case LOCKED -> event.reply("This name tag is locked.").withEphemeral(true);
                     case MITTS_ACTIVE -> event.reply("That user's active mitts prevent this change.").withEphemeral(true);
+                    case TOY_SUIT_ACTIVE -> event.reply("An active toy suit prevents this change.").withEphemeral(true);
                     case CONSENT_DENIED -> event.reply("That user's consent settings do not allow this change.").withEphemeral(true);
                 });
     }

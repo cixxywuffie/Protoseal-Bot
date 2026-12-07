@@ -28,7 +28,11 @@ class UserDataCleanupServiceTest {
         var ownerRequestRepository = mock(ConsentOwnerRequestRepository.class);
         var restraintRequestRepository = mock(ConsentRestraintRequestRepository.class);
         var service = new UserDataCleanupService(restraintRepository, consentRepository,
-                ownerRequestRepository, restraintRequestRepository);
+                ownerRequestRepository, restraintRequestRepository,
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService.class),
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardRepository.class),
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitSessionRepository.class),
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository.class));
 
         var otherMemberState = new RestraintState("guild", "other", RestraintZone.ARMS, 1, "Cuffs");
         otherMemberState.applyLock(RestraintLockType.PADLOCK, "departing");

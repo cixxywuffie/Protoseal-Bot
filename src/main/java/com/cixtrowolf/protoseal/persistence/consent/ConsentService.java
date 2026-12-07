@@ -1,8 +1,11 @@
 package com.cixtrowolf.protoseal.persistence.consent;
 
 import com.cixtrowolf.protoseal.model.restraint.GagIntensity;
+import com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService;
+import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -14,13 +17,18 @@ public class ConsentService {
     private final ConsentSettingRepository repository;
     private final ConsentOwnerRequestRepository ownerRequestRepository;
     private final ConsentRestraintRequestRepository restraintRequestRepository;
+    private final RestraintGuardService guard;
+    private final ToySuitRequestRepository toyRequests;
 
     public ConsentService(ConsentSettingRepository repository,
                           ConsentOwnerRequestRepository ownerRequestRepository,
-                          ConsentRestraintRequestRepository restraintRequestRepository) {
+                          ConsentRestraintRequestRepository restraintRequestRepository,
+                          RestraintGuardService guard, ToySuitRequestRepository toyRequests) {
         this.repository = repository;
         this.ownerRequestRepository = ownerRequestRepository;
         this.restraintRequestRepository = restraintRequestRepository;
+        this.guard = guard;
+        this.toyRequests = toyRequests;
     }
 
     @Transactional(readOnly = true)
@@ -52,6 +60,7 @@ public class ConsentService {
 
     @Transactional
     public void setGagIntensity(String guildId, String userId, GagIntensity intensity) {
+        guard.lock(guildId, userId);
         var setting = repository.findByGuildIdAndUserId(guildId, userId)
                 .orElseGet(() -> repository.save(new ConsentSetting(guildId, userId, ConsentMode.SELF_ONLY, null)));
         setting.setGagIntensity(intensity);
@@ -59,8 +68,10 @@ public class ConsentService {
 
     @Transactional
     public void updateConsent(String guildId, String userId, ConsentMode mode, String ownerUserId) {
+        guard.lock(guildId, userId);
         ownerRequestRepository.deleteByGuildIdAndRequesterUserId(guildId, userId);
         restraintRequestRepository.deleteByGuildIdAndTargetUserId(guildId, userId);
+        toyRequests.deleteByGuildIdAndTargetId(guildId, userId);
         repository.findByGuildIdAndUserId(guildId, userId)
                 .ifPresentOrElse(
                         setting -> setting.update(mode, ownerUserId),
@@ -74,6 +85,7 @@ public class ConsentService {
 
     @Transactional
     public String createOwnerRequest(String guildId, String requesterUserId, String ownerUserId) {
+        guard.lock(guildId, requesterUserId);
         String token = UUID.randomUUID().toString();
         Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
         ownerRequestRepository.findByGuildIdAndRequesterUserId(guildId, requesterUserId)
@@ -86,6 +98,7 @@ public class ConsentService {
 
     @Transactional
     public void cancelOwnerRequest(String guildId, String requesterUserId) {
+        guard.lock(guildId, requesterUserId);
         ownerRequestRepository.deleteByGuildIdAndRequesterUserId(guildId, requesterUserId);
     }
 
@@ -108,6 +121,7 @@ public class ConsentService {
     public String createRestraintRequest(String guildId, String targetUserId, String actorUserId, String channelId,
                                          com.cixtrowolf.protoseal.model.restraint.RestraintZone zone,
                                          int level, String name, GagIntensity intensity) {
+        guard.lock(guildId, targetUserId);
         String token = UUID.randomUUID().toString();
         var request = new ConsentRestraintRequest(token, guildId, targetUserId, actorUserId, channelId,
                 zone, level, name, Instant.now().plus(Duration.ofMinutes(5)));
@@ -119,6 +133,7 @@ public class ConsentService {
     @Transactional
     public String createGagIntensityRequest(String guildId, String targetUserId, String actorUserId, String channelId,
                                             GagIntensity intensity) {
+        guard.lock(guildId, targetUserId);
         String token = UUID.randomUUID().toString();
         var request = new ConsentRestraintRequest(token, guildId, targetUserId, actorUserId, channelId,
                 ConsentRestraintRequest.RequestType.GAG_INTENSITY, null, null,
@@ -134,8 +149,14 @@ public class ConsentService {
     }
 
     @Transactional
+    public void cancelRequestsForTarget(String guildId, String targetUserId) {
+        restraintRequestRepository.deleteByGuildIdAndTargetUserId(guildId, targetUserId);
+    }
+
+    @Transactional
     public String createLockRequest(String guildId, String targetUserId, String actorUserId, String channelId,
                                     com.cixtrowolf.protoseal.model.restraint.RestraintLockType lockType) {
+        guard.lock(guildId, targetUserId);
         String token = UUID.randomUUID().toString();
         restraintRequestRepository.save(new ConsentRestraintRequest(token, guildId, targetUserId, actorUserId,
                 channelId, ConsentRestraintRequest.RequestType.LOCK, lockType, null,
@@ -146,6 +167,7 @@ public class ConsentService {
     @Transactional
     public String createTimelockRequest(String guildId, String targetUserId, String actorUserId, String channelId,
                                         long minutes) {
+        guard.lock(guildId, targetUserId);
         String token = UUID.randomUUID().toString();
         restraintRequestRepository.save(new ConsentRestraintRequest(token, guildId, targetUserId, actorUserId,
                 channelId, ConsentRestraintRequest.RequestType.TIMELOCK, null, minutes,
@@ -172,8 +194,11 @@ public class ConsentService {
                 accepted ? RestraintRequestResult.ACCEPTED : RestraintRequestResult.REJECTED, request);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OwnerRequestResponse respondToOwnerRequest(String token, String actorUserId, boolean accepted) {
+        var requester = ownerRequestRepository.findRequester(token).orElse(null);
+        if (requester == null) return new OwnerRequestResponse(OwnerRequestResult.NOT_FOUND, null);
+        guard.lock(requester.getGuildId(), requester.getRequesterUserId());
         var request = ownerRequestRepository.findByToken(token).orElse(null);
         if (request == null) {
             return new OwnerRequestResponse(OwnerRequestResult.NOT_FOUND, null);
@@ -191,11 +216,7 @@ public class ConsentService {
             return new OwnerRequestResponse(OwnerRequestResult.REJECTED, request.getRequesterUserId());
         }
 
-        repository.findByGuildIdAndUserId(request.getGuildId(), request.getRequesterUserId())
-                .ifPresentOrElse(
-                        setting -> setting.update(ConsentMode.OWNER, request.getOwnerUserId()),
-                        () -> repository.save(new ConsentSetting(request.getGuildId(), request.getRequesterUserId(),
-                                ConsentMode.OWNER, request.getOwnerUserId())));
+        updateConsent(request.getGuildId(), request.getRequesterUserId(), ConsentMode.OWNER, request.getOwnerUserId());
         return new OwnerRequestResponse(OwnerRequestResult.ACCEPTED, request.getRequesterUserId());
     }
 
