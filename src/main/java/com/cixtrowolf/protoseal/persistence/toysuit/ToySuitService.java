@@ -28,8 +28,13 @@ public class ToySuitService {
     public enum Rank { ALPHA, BETA, OMEGA }
     public enum Action { APPLY, REMOVE }
     public enum Result { APPLIED, REMOVED, ALREADY_ACTIVE, DIFFERENT_ACTIVE, NOT_ACTIVE, SELF_REMOVAL,
-        LOCKED, CONSENT_DENIED, EXPIRED, NOT_FOUND, NOT_CONFIRMING_USER, CANCELLED }
+        LOCKED, TIMELOCKED, CONSENT_DENIED, EXPIRED, NOT_FOUND, NOT_CONFIRMING_USER, CANCELLED }
     public record Preparation(Result result, String token, boolean targetConfirmation) {}
+    public record Response(Result result, String channelId, String targetId) {
+        private static Response of(Result result) {
+            return new Response(result, null, null);
+        }
+    }
     public record Snapshot(RestraintZone zone, int level, String name, RestraintLockType lockType,
                            String lockedBy, Long expiresAtMillis) {}
 
@@ -53,8 +58,17 @@ public class ToySuitService {
     @Transactional
     public Preparation prepare(String guildId, String targetId, String actorId, String channelId,
                                Action action, Rank rank) {
+        return prepare(guildId, targetId, actorId, channelId, action, rank, null);
+    }
+
+    @Transactional
+    public Preparation prepare(String guildId, String targetId, String actorId, String channelId,
+                               Action action, Rank rank, Long durationMinutes) {
         if (action == null || (action == Action.APPLY) != (rank != null)) {
             throw new IllegalArgumentException("Invalid toy suit request");
+        }
+        if (durationMinutes != null && (action != Action.APPLY || durationMinutes < 1 || durationMinutes > 43200)) {
+            throw new IllegalArgumentException("Toy suit duration must be between 1 minute and 30 days and only for apply");
         }
         guard.lock(guildId, targetId);
         if (action == Action.REMOVE && actorId.equals(targetId)) {
@@ -68,38 +82,40 @@ public class ToySuitService {
         if (stateResult != null) return new Preparation(stateResult, null, false);
         String token = UUID.randomUUID().toString();
         requests.save(new ToySuitRequest(token, guildId, targetId, actorId, ask ? targetId : actorId,
-                channelId, action, rank, Instant.now().plus(Duration.ofMinutes(5))));
+                channelId, action, rank, Instant.now().plus(Duration.ofMinutes(5)), durationMinutes));
         return new Preparation(null, token, ask);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Result respond(String token, String clickingUserId, boolean confirm) {
+    public Response respond(String token, String clickingUserId, boolean confirm) {
         var initial = requests.findTarget(token).orElse(null);
-        if (initial == null) return Result.NOT_FOUND;
+        if (initial == null) return Response.of(Result.NOT_FOUND);
         guard.lock(initial.getGuildId(), initial.getTargetId());
         var request = requests.findLocked(token).orElse(null);
-        if (request == null) return Result.NOT_FOUND;
-        if (!request.getConfirmingId().equals(clickingUserId)) return Result.NOT_CONFIRMING_USER;
+        if (request == null) return Response.of(Result.NOT_FOUND);
+        if (!request.getConfirmingId().equals(clickingUserId)) return Response.of(Result.NOT_CONFIRMING_USER);
         requests.delete(request);
-        if (request.getExpiresAt().isBefore(Instant.now())) return Result.EXPIRED;
-        if (!confirm) return Result.CANCELLED;
+        if (request.getExpiresAt().isBefore(Instant.now())) return Response.of(Result.EXPIRED);
+        if (!confirm) return request.getAction() == Action.APPLY
+                ? new Response(Result.CANCELLED, request.getChannelId(), request.getTargetId())
+                : Response.of(Result.CANCELLED);
         boolean targetConfirmed = !request.getActorId().equals(request.getTargetId())
                 && request.getConfirmingId().equals(request.getTargetId());
         if (targetConfirmed) {
             if (consent.getConsentStatus(request.getGuildId(), request.getTargetId()).mode() != ConsentMode.ASK) {
-                return Result.CONSENT_DENIED;
+                return Response.of(Result.CONSENT_DENIED);
             }
         } else if (!consent.canManageRestraints(request.getGuildId(), request.getTargetId(), request.getActorId())) {
-            return Result.CONSENT_DENIED;
+            return Response.of(Result.CONSENT_DENIED);
         }
         Result stateResult = checkState(request.getGuildId(), request.getTargetId(), request.getAction(), request.getRank());
-        if (stateResult != null) return stateResult;
+        if (stateResult != null) return Response.of(stateResult);
         if (request.getAction() == Action.APPLY) {
-            apply(request.getGuildId(), request.getTargetId(), request.getRank());
-            return Result.APPLIED;
+            apply(request.getGuildId(), request.getTargetId(), request.getRank(), request.getDurationMinutes());
+            return new Response(Result.APPLIED, request.getChannelId(), request.getTargetId());
         }
         restore(request.getGuildId(), request.getTargetId());
-        return Result.REMOVED;
+        return Response.of(Result.REMOVED);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -116,26 +132,40 @@ public class ToySuitService {
             return session.get().getRank() == rank ? Result.ALREADY_ACTIVE : Result.DIFFERENT_ACTIVE;
         }
         if (action == Action.REMOVE && session.isEmpty()) return Result.NOT_ACTIVE;
+        if (action == Action.REMOVE && session.get().getExpiresAt() != null
+                && session.get().getExpiresAt().isAfter(Instant.now())) return Result.TIMELOCKED;
         if (states.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0)
                 .stream().anyMatch(RestraintState::isLocked)) return Result.LOCKED;
         return null;
     }
 
-    private void apply(String guildId, String userId, Rank rank) {
+    private void apply(String guildId, String userId, Rank rank, Long durationMinutes) {
         List<RestraintState> existing = states.findByGuildIdAndUserId(guildId, userId);
         List<Snapshot> snapshot = existing.stream().map(state -> new Snapshot(state.getZone(), state.getLevel(),
                 state.getName(), state.isLocked() ? state.getLockType() : null,
                 state.isLocked() ? state.getLockedByUserId() : null,
                 state.isLocked() && state.getLockExpiresAt() != null ? state.getLockExpiresAt().toEpochMilli() : null)).toList();
         sessions.save(new ToySuitSession(guildId, userId, rank, writeSnapshot(snapshot),
-                consent.getGagIntensity(guildId, userId)));
+                consent.getGagIntensity(guildId, userId),
+                durationMinutes == null ? null : Instant.now().plus(Duration.ofMinutes(durationMinutes))));
         Map<RestraintZone, Component> preset = preset(rank);
         for (RestraintState state : existing) {
             Component component = preset.remove(state.getZone());
             state.updateLevel(component == null ? 0 : component.level(), component == null ? "none" : component.name());
         }
+
         preset.forEach((zone, component) -> states.save(new RestraintState(
                 guildId, userId, zone, component.level(), component.name())));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean expire(String guildId, String userId) {
+        guard.lock(guildId, userId);
+        var session = sessions.findByGuildIdAndUserId(guildId, userId);
+        if (session.isEmpty() || session.get().getExpiresAt() == null
+                || session.get().getExpiresAt().isAfter(Instant.now())) return false;
+        restore(guildId, userId);
+        return true;
     }
 
     private void restore(String guildId, String userId) {

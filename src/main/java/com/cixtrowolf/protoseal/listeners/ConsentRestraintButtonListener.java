@@ -2,6 +2,7 @@ package com.cixtrowolf.protoseal.listeners;
 
 import com.cixtrowolf.protoseal.model.restraint.RestraintDefinition;
 import com.cixtrowolf.protoseal.persistence.consent.ConsentActionService;
+import com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest;
 import com.cixtrowolf.protoseal.persistence.restraint.RestraintStateService;
 import com.cixtrowolf.protoseal.model.restraint.RestraintLockType;
 import discord4j.core.GatewayDiscordClient;
@@ -61,7 +62,7 @@ public class ConsentRestraintButtonListener {
     }
 
     private Mono<Void> applyAcceptedGagIntensity(ButtonInteractionEvent event,
-            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+            ConsentRestraintRequest request,
             RestraintStateService.GagIntensityUpdateResult result) {
         return Mono.defer(() -> {
                     Mono<Void> editRequest = event.edit(result
@@ -91,7 +92,7 @@ public class ConsentRestraintButtonListener {
     }
 
     private Mono<Void> applyAcceptedLock(ButtonInteractionEvent event,
-            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+            ConsentRestraintRequest request,
             RestraintStateService.LockResult result) {
         return Mono.defer(() -> {
                     String message = switch (result) {
@@ -112,7 +113,7 @@ public class ConsentRestraintButtonListener {
     }
 
     private Mono<Void> applyAcceptedTimelock(ButtonInteractionEvent event,
-            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+            ConsentRestraintRequest request,
             RestraintStateService.TimelockResult result) {
         return Mono.defer(() -> {
                     String message = switch (result) {
@@ -165,7 +166,7 @@ public class ConsentRestraintButtonListener {
                     + " **" + request.getLockType().getDisplayName() + "** to all of <@"
                     + request.getTargetUserId() + ">'s active restraints.";
         }
-        if (request.getRequestType() == com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest.RequestType.TIMELOCK) {
+        if (request.getRequestType() == ConsentRestraintRequest.RequestType.TIMELOCK) {
             return "<@" + request.getActorUserId() + "> timelocks all of <@" + request.getTargetUserId()
                     + ">'s active restraints for **" + request.getDurationMinutes() + " minutes**.";
         }

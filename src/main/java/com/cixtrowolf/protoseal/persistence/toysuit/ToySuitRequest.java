@@ -37,11 +37,19 @@ public class ToySuitRequest {
     private ToySuitService.Rank rank;
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
+    @Column(name = "duration_minutes")
+    private Long durationMinutes;
 
     protected ToySuitRequest() {}
 
     public ToySuitRequest(String token, String guildId, String targetId, String actorId, String confirmingId,
                           String channelId, ToySuitService.Action action, ToySuitService.Rank rank, Instant expiresAt) {
+        this(token, guildId, targetId, actorId, confirmingId, channelId, action, rank, expiresAt, null);
+    }
+
+    public ToySuitRequest(String token, String guildId, String targetId, String actorId, String confirmingId,
+                          String channelId, ToySuitService.Action action, ToySuitService.Rank rank,
+                          Instant expiresAt, Long durationMinutes) {
         this.token = token;
         this.guildId = guildId;
         this.targetId = targetId;
@@ -51,13 +59,16 @@ public class ToySuitRequest {
         this.action = action;
         this.rank = rank;
         this.expiresAt = expiresAt;
+        this.durationMinutes = durationMinutes;
     }
 
     public String getGuildId() { return guildId; }
     public String getTargetId() { return targetId; }
     public String getActorId() { return actorId; }
+    public String getChannelId() { return channelId; }
     public String getConfirmingId() { return confirmingId; }
     public ToySuitService.Action getAction() { return action; }
     public ToySuitService.Rank getRank() { return rank; }
     public Instant getExpiresAt() { return expiresAt; }
+    public Long getDurationMinutes() { return durationMinutes; }
 }

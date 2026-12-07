@@ -66,7 +66,8 @@ public class RestraintStateService {
         var activeStates = repository
                 .findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0);
         boolean toySuitActive = toySuits.findByGuildIdAndUserId(guildId, userId).isPresent();
-        if (toySuitActive && (zone != RestraintZone.GAG || level <= 0)) {
+        if (toySuitActive && zone != RestraintZone.CONFINE && zone != RestraintZone.ENCASE
+                && (zone != RestraintZone.GAG || level <= 0)) {
             return StateUpdateResult.TOY_SUIT_ACTIVE;
         }
         if (!toySuitActive && zone != RestraintZone.MITTS
@@ -214,13 +215,15 @@ public class RestraintStateService {
     @Transactional
     public StatusSnapshot getStatus(String guildId, String userId) {
         guard.lock(guildId, userId);
+        var session = toySuits.findByGuildIdAndUserId(guildId, userId);
         return new StatusSnapshot(findActiveStates(guildId, userId),
                 consentService.getConsentStatus(guildId, userId), consentService.getGagIntensity(guildId, userId),
-                toySuits.findByGuildIdAndUserId(guildId, userId).map(session -> session.getRank()));
+                session.map(suit -> suit.getRank()), session.map(suit -> suit.getExpiresAt()));
     }
 
     public record StatusSnapshot(List<RestraintState> states, ConsentService.ConsentStatus consent,
-                                 GagIntensity intensity, Optional<ToySuitService.Rank> toySuit) {}
+                                 GagIntensity intensity, Optional<ToySuitService.Rank> toySuit,
+                                 Optional<Instant> toySuitExpiresAt) {}
 
     public enum LockResult {
         APPLIED,
