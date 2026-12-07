@@ -38,6 +38,7 @@ public class LeashCommand implements SlashCommandInterface {
                             : otherLeashMessage(actor, target, remove));
                     case LOCKED -> event.reply("This leash is locked.").withEphemeral(true);
                     case MITTS_ACTIVE -> event.reply("That user's active mitts prevent this change.").withEphemeral(true);
+                    case TOY_SUIT_ACTIVE -> event.reply("An active toy suit prevents this change.").withEphemeral(true);
                     case CONSENT_DENIED -> event.reply("That user's consent settings do not allow this change.").withEphemeral(true);
                 });
     }

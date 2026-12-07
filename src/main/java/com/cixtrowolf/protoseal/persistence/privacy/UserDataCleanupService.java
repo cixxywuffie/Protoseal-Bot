@@ -5,6 +5,10 @@ import com.cixtrowolf.protoseal.persistence.consent.ConsentOwnerRequestRepositor
 import com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequestRepository;
 import com.cixtrowolf.protoseal.persistence.consent.ConsentSettingRepository;
 import com.cixtrowolf.protoseal.persistence.restraint.RestraintStateRepository;
+import com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService;
+import com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardRepository;
+import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitSessionRepository;
+import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,19 +19,33 @@ public class UserDataCleanupService {
     private final ConsentSettingRepository consentSettingRepository;
     private final ConsentOwnerRequestRepository ownerRequestRepository;
     private final ConsentRestraintRequestRepository restraintRequestRepository;
+    private final RestraintGuardService guard;
+    private final RestraintGuardRepository guardRepository;
+    private final ToySuitSessionRepository toySuits;
+    private final ToySuitRequestRepository toyRequests;
 
     public UserDataCleanupService(RestraintStateRepository restraintStateRepository,
                                   ConsentSettingRepository consentSettingRepository,
                                   ConsentOwnerRequestRepository ownerRequestRepository,
-                                  ConsentRestraintRequestRepository restraintRequestRepository) {
+                                  ConsentRestraintRequestRepository restraintRequestRepository,
+                                  RestraintGuardService guard, RestraintGuardRepository guardRepository,
+                                  ToySuitSessionRepository toySuits, ToySuitRequestRepository toyRequests) {
         this.restraintStateRepository = restraintStateRepository;
         this.consentSettingRepository = consentSettingRepository;
         this.ownerRequestRepository = ownerRequestRepository;
         this.restraintRequestRepository = restraintRequestRepository;
+        this.guard = guard;
+        this.guardRepository = guardRepository;
+        this.toySuits = toySuits;
+        this.toyRequests = toyRequests;
     }
 
     @Transactional
     public void deleteForMember(String guildId, String userId) {
+        guard.lock(guildId, userId);
+        toyRequests.deleteByGuildIdAndTargetId(guildId, userId);
+        toyRequests.deleteByGuildIdAndActorId(guildId, userId);
+        toySuits.deleteByGuildIdAndUserId(guildId, userId);
         // Preserve other members' restraint records, but remove locks owned by the departing member.
         restraintStateRepository.findByGuildIdAndLockedByUserId(guildId, userId)
                 .forEach(state -> state.removeLock());
@@ -42,5 +60,6 @@ public class UserDataCleanupService {
         ownerRequestRepository.deleteByGuildIdAndOwnerUserId(guildId, userId);
         restraintRequestRepository.deleteByGuildIdAndTargetUserId(guildId, userId);
         restraintRequestRepository.deleteByGuildIdAndActorUserId(guildId, userId);
+        guardRepository.deleteById(guildId + ":" + userId);
     }
 }

@@ -10,7 +10,6 @@ import com.cixtrowolf.protoseal.persistence.consent.ConsentService;
 import com.cixtrowolf.protoseal.persistence.restraint.RestraintState;
 import com.cixtrowolf.protoseal.persistence.restraint.RestraintStateService;
 import com.cixtrowolf.protoseal.model.restraint.RestraintZone;
-import com.cixtrowolf.protoseal.model.restraint.GagIntensity;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,11 +27,8 @@ public class RestraintStatusCommand implements SlashCommandInterface {
     private static final int EMBED_COLOR = 0x9B59B6;
 
     private final RestraintStateService restraintStateService;
-    private final ConsentService consentService;
-
-    public RestraintStatusCommand(RestraintStateService restraintStateService, ConsentService consentService) {
+    public RestraintStatusCommand(RestraintStateService restraintStateService) {
         this.restraintStateService = restraintStateService;
-        this.consentService = consentService;
     }
 
     @Override
@@ -52,28 +48,30 @@ public class RestraintStatusCommand implements SlashCommandInterface {
                 .map(value -> value.asUser())
                 .orElse(Mono.just(event.getInteraction().getUser()));
 
-        return target.flatMap(user -> Mono.fromCallable(() -> new StatusData(
-                        restraintStateService.findActiveStates(guildId.get().asString(), user.getId().asString()),
-                        consentService.getConsentStatus(guildId.get().asString(), user.getId().asString()),
-                        consentService.getGagIntensity(guildId.get().asString(), user.getId().asString())))
+        return target.flatMap(user -> Mono.fromCallable(() -> restraintStateService.getStatus(
+                        guildId.get().asString(), user.getId().asString()))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnNext(status -> LOGGER.debug(
                         "Restraint status loaded guildId={} requesterId={} targetId={} activeStates={} consentMode={}",
                         guildId.get(), event.getInteraction().getUser().getId(), user.getId(),
                         status.states().size(), status.consent().mode()))
                 .flatMap(status -> event.reply()
-                        .withEmbeds(createStatusEmbed(user, status.states(), status.consent(), status.gagIntensity()))));
+                        .withEmbeds(createStatusEmbed(user, status))));
     }
 
-    private EmbedCreateSpec createStatusEmbed(User user, List<RestraintState> states,
-                                              ConsentService.ConsentStatus consent, GagIntensity intensity) {
+    private EmbedCreateSpec createStatusEmbed(User user, RestraintStateService.StatusSnapshot status) {
+        List<RestraintState> states = status.states();
         var embed = EmbedCreateSpec.builder()
                 .color(Color.of(EMBED_COLOR))
                 .title("Active restraints")
                 .description("Status for " + user.getMention());
 
-        embed.addField("🤝 Consent", formatConsent(consent), false);
-        embed.addField("Gag speech preference", intensity.name().toLowerCase(java.util.Locale.ROOT), false);
+        embed.addField("🤝 Consent", formatConsent(status.consent()), false);
+        embed.addField("Gag speech preference", status.intensity().name().toLowerCase(java.util.Locale.ROOT), false);
+        status.toySuit().ifPresent(rank -> embed.addField("Toy suit: " + rank.name(),
+                "Active restraints are part of the toy suit and cannot be changed individually. "
+                        + "The gag type and intensity may be changed, but the gag cannot be removed. "
+                        + "`/safeword` remains available.", false));
 
         if (states.isEmpty()) {
             return embed.addField("Status", "✅ No active restraints.", false).build();
@@ -125,10 +123,6 @@ public class RestraintStatusCommand implements SlashCommandInterface {
                     + " may manage their restraints and locks.";
             case DISABLED -> "⛔ **Disabled** — restraint interactions are disabled; `/safeword` remains available.";
         };
-    }
-
-    private record StatusData(List<RestraintState> states, ConsentService.ConsentStatus consent,
-                              GagIntensity gagIntensity) {
     }
 
 }

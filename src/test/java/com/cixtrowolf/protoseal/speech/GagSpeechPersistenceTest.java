@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Import;
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@Import({ConsentService.class, RestraintStateService.class, GagSpeechService.class, GagSpeechTransformer.class})
+@Import({ConsentService.class, RestraintStateService.class, GagSpeechService.class, GagSpeechTransformer.class,
+        com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService.class})
 class GagSpeechPersistenceTest {
     @Autowired private RestraintStateService restraints;
     @Autowired private ConsentService consent;

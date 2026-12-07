@@ -36,7 +36,9 @@ class ConsentServiceTest {
 
     @BeforeEach
     void setUp() {
-        consentService = new ConsentService(settingRepository, ownerRequestRepository, restraintRequestRepository);
+        consentService = new ConsentService(settingRepository, ownerRequestRepository, restraintRequestRepository,
+                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService.class),
+                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository.class));
     }
 
     @Test
@@ -192,6 +194,7 @@ class ConsentServiceTest {
     @Test
     void onlyInvitedOwnerCanAnswerARequest() {
         var request = requestExpiringAt(Instant.now().plusSeconds(60));
+        stubRequester();
         when(ownerRequestRepository.findByToken("token")).thenReturn(Optional.of(request));
 
         var response = consentService.respondToOwnerRequest("token", "intruder", true);
@@ -205,6 +208,7 @@ class ConsentServiceTest {
     @Test
     void expiredOwnerRequestCannotChangeConsent() {
         var request = requestExpiringAt(Instant.now().minusSeconds(1));
+        stubRequester();
         when(ownerRequestRepository.findByToken("token")).thenReturn(Optional.of(request));
 
         var response = consentService.respondToOwnerRequest("token", "owner", true);
@@ -217,6 +221,7 @@ class ConsentServiceTest {
     @Test
     void rejectingOwnerRequestDeletesItWithoutChangingConsent() {
         var request = requestExpiringAt(Instant.now().plusSeconds(60));
+        stubRequester();
         when(ownerRequestRepository.findByToken("token")).thenReturn(Optional.of(request));
 
         var response = consentService.respondToOwnerRequest("token", "owner", false);
@@ -230,6 +235,7 @@ class ConsentServiceTest {
     @Test
     void acceptingOwnerRequestActivatesOwnerConsent() {
         var request = requestExpiringAt(Instant.now().plusSeconds(60));
+        stubRequester();
         var setting = new ConsentSetting("guild", "target", ConsentMode.SELF_ONLY, null);
         when(ownerRequestRepository.findByToken("token")).thenReturn(Optional.of(request));
         when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.of(setting));
@@ -244,7 +250,7 @@ class ConsentServiceTest {
 
     @Test
     void unknownOwnerRequestReturnsNotFound() {
-        when(ownerRequestRepository.findByToken("missing")).thenReturn(Optional.empty());
+        when(ownerRequestRepository.findRequester("missing")).thenReturn(Optional.empty());
 
         var response = consentService.respondToOwnerRequest("missing", "owner", true);
 
@@ -254,5 +260,12 @@ class ConsentServiceTest {
 
     private ConsentOwnerRequest requestExpiringAt(Instant expiresAt) {
         return new ConsentOwnerRequest("token", "guild", "target", "owner", expiresAt);
+    }
+
+    private void stubRequester() {
+        var requester = org.mockito.Mockito.mock(ConsentOwnerRequestRepository.Requester.class);
+        when(requester.getGuildId()).thenReturn("guild");
+        when(requester.getRequesterUserId()).thenReturn("target");
+        when(ownerRequestRepository.findRequester("token")).thenReturn(Optional.of(requester));
     }
 }

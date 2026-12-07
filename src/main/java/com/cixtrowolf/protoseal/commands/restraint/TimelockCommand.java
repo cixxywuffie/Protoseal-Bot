@@ -49,6 +49,7 @@ public class TimelockCommand implements SlashCommandInterface {
                     case ALREADY_LOCKED -> event.reply("That user's restraints are already locked.").withEphemeral(true);
                     case PERMALOCKED -> event.reply("That user's restraints are permanently locked.").withEphemeral(true);
                     case INVALID_DURATION -> event.reply("The duration must be between 1 minute and 30 days.").withEphemeral(true);
+                    case TOY_SUIT_ACTIVE -> event.reply("Locks cannot be changed while a toy suit is active.").withEphemeral(true);
                     case CONSENT_DENIED -> event.reply("That user's consent settings do not allow this timelock.").withEphemeral(true);
                 });
     }

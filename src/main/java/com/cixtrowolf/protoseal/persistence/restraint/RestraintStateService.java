@@ -6,8 +6,13 @@ import com.cixtrowolf.protoseal.persistence.consent.ConsentService;
 import com.cixtrowolf.protoseal.model.restraint.RestraintZone;
 import com.cixtrowolf.protoseal.model.restraint.RestraintLockType;
 import com.cixtrowolf.protoseal.model.restraint.GagIntensity;
+import com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService;
+import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitSessionRepository;
+import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository;
 
 import java.util.List;
+import java.util.Optional;
+import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitService;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -16,10 +21,18 @@ public class RestraintStateService {
 
     private final RestraintStateRepository repository;
     private final ConsentService consentService;
+    private final RestraintGuardService guard;
+    private final ToySuitSessionRepository toySuits;
+    private final ToySuitRequestRepository toyRequests;
 
-    public RestraintStateService(RestraintStateRepository repository, ConsentService consentService) {
+    public RestraintStateService(RestraintStateRepository repository, ConsentService consentService,
+                                 RestraintGuardService guard, ToySuitSessionRepository toySuits,
+                                 ToySuitRequestRepository toyRequests) {
         this.repository = repository;
         this.consentService = consentService;
+        this.guard = guard;
+        this.toySuits = toySuits;
+        this.toyRequests = toyRequests;
     }
 
     @Transactional
@@ -30,6 +43,7 @@ public class RestraintStateService {
     @Transactional
     public StateUpdateResult saveState(String guildId, String userId, RestraintZone zone, int level, String actorId,
                                        String name, GagIntensity intensity) {
+        guard.lock(guildId, userId);
         if (!consentService.canManageRestraints(guildId, userId, actorId)) {
             return StateUpdateResult.CONSENT_DENIED;
         }
@@ -45,12 +59,17 @@ public class RestraintStateService {
     @Transactional
     public StateUpdateResult saveStateApproved(String guildId, String userId, RestraintZone zone, int level,
                                                String actorId, String name, GagIntensity intensity) {
+        guard.lock(guildId, userId);
         if (intensity != null && zone != RestraintZone.GAG) {
             throw new IllegalArgumentException("Gag intensity requires the gag zone");
         }
         var activeStates = repository
                 .findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0);
-        if (zone != RestraintZone.MITTS
+        boolean toySuitActive = toySuits.findByGuildIdAndUserId(guildId, userId).isPresent();
+        if (toySuitActive && (zone != RestraintZone.GAG || level <= 0)) {
+            return StateUpdateResult.TOY_SUIT_ACTIVE;
+        }
+        if (!toySuitActive && zone != RestraintZone.MITTS
                 && activeStates.stream().anyMatch(state -> state.getZone() == RestraintZone.MITTS)) {
             return StateUpdateResult.MITTS_ACTIVE;
         }
@@ -84,6 +103,7 @@ public class RestraintStateService {
     @Transactional
     public GagIntensityUpdateResult updateGagIntensity(String guildId, String userId, String actorId,
                                                        GagIntensity intensity) {
+        guard.lock(guildId, userId);
         if (!consentService.canManageRestraints(guildId, userId, actorId)) {
             return GagIntensityUpdateResult.CONSENT_DENIED;
         }
@@ -93,6 +113,12 @@ public class RestraintStateService {
     @Transactional
     public GagIntensityUpdateResult updateGagIntensityApproved(String guildId, String userId,
                                                                GagIntensity intensity) {
+        guard.lock(guildId, userId);
+        if (toySuits.findByGuildIdAndUserId(guildId, userId).isPresent()
+                && repository.findByGuildIdAndUserIdAndZone(guildId, userId, RestraintZone.GAG)
+                .filter(RestraintState::isLocked).isPresent()) {
+            return GagIntensityUpdateResult.LOCKED;
+        }
         consentService.setGagIntensity(guildId, userId, intensity);
         return GagIntensityUpdateResult.UPDATED;
     }
@@ -107,6 +133,7 @@ public class RestraintStateService {
 
     @Transactional
     public LockResult updateLocks(String guildId, String userId, RestraintLockType lockType, String actorId) {
+        guard.lock(guildId, userId);
         if (!consentService.canManageRestraints(guildId, userId, actorId)) {
             return LockResult.CONSENT_DENIED;
         }
@@ -115,6 +142,8 @@ public class RestraintStateService {
 
     @Transactional
     public LockResult updateLocksApproved(String guildId, String userId, RestraintLockType lockType, String actorId) {
+        guard.lock(guildId, userId);
+        if (toySuits.findByGuildIdAndUserId(guildId, userId).isPresent()) return LockResult.TOY_SUIT_ACTIVE;
         var states = repository.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0);
         if (states.isEmpty()) {
             return LockResult.NO_ACTIVE_RESTRAINT;
@@ -142,6 +171,7 @@ public class RestraintStateService {
 
     @Transactional
     public TimelockResult applyTimelock(String guildId, String userId, String actorId, Duration duration) {
+        guard.lock(guildId, userId);
         if (!consentService.canManageRestraints(guildId, userId, actorId)) {
             return TimelockResult.CONSENT_DENIED;
         }
@@ -150,6 +180,8 @@ public class RestraintStateService {
 
     @Transactional
     public TimelockResult applyTimelockApproved(String guildId, String userId, String actorId, Duration duration) {
+        guard.lock(guildId, userId);
+        if (toySuits.findByGuildIdAndUserId(guildId, userId).isPresent()) return TimelockResult.TOY_SUIT_ACTIVE;
         if (duration.isNegative() || duration.isZero() || duration.compareTo(Duration.ofDays(30)) > 0) {
             return TimelockResult.INVALID_DURATION;
         }
@@ -167,6 +199,10 @@ public class RestraintStateService {
 
     @Transactional
     public void clearStates(String guildId, String userId) {
+        guard.lock(guildId, userId);
+        toyRequests.deleteByGuildIdAndTargetId(guildId, userId);
+        consentService.cancelRequestsForTarget(guildId, userId);
+        toySuits.deleteByGuildIdAndUserId(guildId, userId);
         repository.deleteByGuildIdAndUserId(guildId, userId);
     }
 
@@ -174,6 +210,17 @@ public class RestraintStateService {
     public List<RestraintState> findActiveStates(String guildId, String userId) {
         return repository.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0);
     }
+
+    @Transactional
+    public StatusSnapshot getStatus(String guildId, String userId) {
+        guard.lock(guildId, userId);
+        return new StatusSnapshot(findActiveStates(guildId, userId),
+                consentService.getConsentStatus(guildId, userId), consentService.getGagIntensity(guildId, userId),
+                toySuits.findByGuildIdAndUserId(guildId, userId).map(session -> session.getRank()));
+    }
+
+    public record StatusSnapshot(List<RestraintState> states, ConsentService.ConsentStatus consent,
+                                 GagIntensity intensity, Optional<ToySuitService.Rank> toySuit) {}
 
     public enum LockResult {
         APPLIED,
@@ -183,6 +230,7 @@ public class RestraintStateService {
         PERMALOCKED,
         TIMELOCKED,
         LOCKED_BY_ANOTHER_USER,
+        TOY_SUIT_ACTIVE,
         CONSENT_DENIED
     }
 
@@ -190,15 +238,17 @@ public class RestraintStateService {
         UPDATED,
         LOCKED,
         MITTS_ACTIVE,
+        TOY_SUIT_ACTIVE,
         CONSENT_DENIED
     }
 
     public enum GagIntensityUpdateResult {
         UPDATED,
+        LOCKED,
         CONSENT_DENIED
     }
 
     public enum TimelockResult {
-        APPLIED, NO_ACTIVE_RESTRAINT, ALREADY_LOCKED, PERMALOCKED, INVALID_DURATION, CONSENT_DENIED
+        APPLIED, NO_ACTIVE_RESTRAINT, ALREADY_LOCKED, PERMALOCKED, INVALID_DURATION, CONSENT_DENIED, TOY_SUIT_ACTIVE
     }
 }

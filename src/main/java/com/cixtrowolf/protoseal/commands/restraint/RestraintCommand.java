@@ -151,6 +151,8 @@ public class RestraintCommand implements SlashCommandInterface {
                                     "That user cannot change or remove other restraints while their mitts are active. "
                                             + "Remove the mitts first or use `/safeword`.")
                             .withEphemeral(true);
+                    case TOY_SUIT_ACTIVE -> event.reply("An active toy suit prevents that restraint change.")
+                            .withEphemeral(true);
                     case CONSENT_DENIED -> event.reply(
                                     "That user's consent settings do not allow you to manage their restraints.")
                             .withEphemeral(true);
@@ -197,6 +199,8 @@ public class RestraintCommand implements SlashCommandInterface {
                 .flatMap(result -> switch (result) {
                     case UPDATED -> event.reply("Updated gag intensity to **" + intensityName
                             + "** without changing the gag type.");
+                    case LOCKED -> event.reply("The gag is locked and its intensity cannot be changed.")
+                            .withEphemeral(true);
                     case CONSENT_DENIED -> event.reply(
                                     "That user's consent settings do not allow you to manage their restraints.")
                             .withEphemeral(true);

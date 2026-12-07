@@ -1,7 +1,7 @@
 package com.cixtrowolf.protoseal.listeners;
 
 import com.cixtrowolf.protoseal.model.restraint.RestraintDefinition;
-import com.cixtrowolf.protoseal.persistence.consent.ConsentService;
+import com.cixtrowolf.protoseal.persistence.consent.ConsentActionService;
 import com.cixtrowolf.protoseal.persistence.restraint.RestraintStateService;
 import com.cixtrowolf.protoseal.model.restraint.RestraintLockType;
 import discord4j.core.GatewayDiscordClient;
@@ -14,22 +14,16 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.time.Duration;
-
 @Component
 public class ConsentRestraintButtonListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(ConsentRestraintButtonListener.class);
     private static final String PREFIX = "consent-restraint:";
-    private final ConsentService consentService;
-    private final RestraintStateService restraintStateService;
     private final GatewayDiscordClient client;
+    private final ConsentActionService actionService;
 
-    public ConsentRestraintButtonListener(ConsentService consentService,
-                                          RestraintStateService restraintStateService,
-                                          GatewayDiscordClient client) {
-        this.consentService = consentService;
-        this.restraintStateService = restraintStateService;
+    public ConsentRestraintButtonListener(GatewayDiscordClient client, ConsentActionService actionService) {
         this.client = client;
+        this.actionService = actionService;
         client.on(ButtonInteractionEvent.class, this::handle).subscribe();
     }
 
@@ -41,10 +35,10 @@ public class ConsentRestraintButtonListener {
         }
         boolean accepted = "accept".equals(parts[1]);
         String clickingUserId = event.getInteraction().getUser().getId().asString();
-        return Mono.fromCallable(() -> consentService.respondToRestraintRequest(parts[2], clickingUserId, accepted))
+        return Mono.fromCallable(() -> actionService.respond(parts[2], clickingUserId, accepted))
                 .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(response -> switch (response.result()) {
-                    case ACCEPTED -> applyAccepted(event, response.request());
+                .flatMap(outcome -> switch (outcome.response().result()) {
+                    case ACCEPTED -> applyAccepted(event, outcome);
                     case REJECTED -> event.edit("Request rejected. No restraints were changed.").withComponents();
                     case EXPIRED -> event.edit("This restraint request has expired.").withComponents();
                     case NOT_FOUND -> event.edit("This restraint request is no longer active.").withComponents();
@@ -56,42 +50,38 @@ public class ConsentRestraintButtonListener {
                 .doOnError(error -> LOGGER.error("Failed to process restraint consent request", error));
     }
 
-    private Mono<Void> applyAccepted(ButtonInteractionEvent event,
-                                     com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request) {
+    private Mono<Void> applyAccepted(ButtonInteractionEvent event, ConsentActionService.Outcome outcome) {
+        var request = outcome.response().request();
         return switch (request.getRequestType()) {
-            case RESTRAINT -> applyAcceptedRestraint(event, request);
-            case LOCK -> applyAcceptedLock(event, request);
-            case TIMELOCK -> applyAcceptedTimelock(event, request);
-            case GAG_INTENSITY -> applyAcceptedGagIntensity(event, request);
+            case RESTRAINT -> applyAcceptedRestraint(event, request, outcome.restraint());
+            case LOCK -> applyAcceptedLock(event, request, outcome.lock());
+            case TIMELOCK -> applyAcceptedTimelock(event, request, outcome.timelock());
+            case GAG_INTENSITY -> applyAcceptedGagIntensity(event, request, outcome.gag());
         };
     }
 
     private Mono<Void> applyAcceptedGagIntensity(ButtonInteractionEvent event,
-            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request) {
-        return Mono.fromCallable(() -> restraintStateService.updateGagIntensityApproved(
-                        request.getGuildId(), request.getTargetUserId(), request.getGagIntensity()))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(result -> {
+            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+            RestraintStateService.GagIntensityUpdateResult result) {
+        return Mono.defer(() -> {
                     Mono<Void> editRequest = event.edit(result
                             == RestraintStateService.GagIntensityUpdateResult.UPDATED
                             ? "Request accepted. Gag intensity was updated without changing the gag type."
-                            : "The gag intensity request could not be applied.").withComponents();
+                            : "The gag intensity request could not be applied because the gag is locked.").withComponents();
                     if (result != RestraintStateService.GagIntensityUpdateResult.UPDATED) return editRequest;
                     return editRequest.then(postAcceptedAction(request));
                 });
     }
 
     private Mono<Void> applyAcceptedRestraint(ButtonInteractionEvent event,
-                                     com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request) {
-        return Mono.fromCallable(() -> restraintStateService.saveStateApproved(
-                        request.getGuildId(), request.getTargetUserId(), request.getZone(), request.getLevel(),
-                        request.getActorUserId(), request.getName(), request.getGagIntensity()))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(result -> {
+                                     com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+                                     RestraintStateService.StateUpdateResult result) {
+        return Mono.defer(() -> {
                     String message = switch (result) {
                         case UPDATED -> "Request accepted. The restraint was applied.";
                         case LOCKED -> "Request accepted, but the restraint is now locked and could not be changed.";
                         case MITTS_ACTIVE -> "Request accepted, but active mitts now prevent this change.";
+                        case TOY_SUIT_ACTIVE -> "Request accepted, but an active toy suit prevents this change.";
                         case CONSENT_DENIED -> "The approved request could not be applied.";
                     };
                     Mono<Void> editRequest = event.edit(message).withComponents();
@@ -101,11 +91,9 @@ public class ConsentRestraintButtonListener {
     }
 
     private Mono<Void> applyAcceptedLock(ButtonInteractionEvent event,
-            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request) {
-        return Mono.fromCallable(() -> restraintStateService.updateLocksApproved(request.getGuildId(),
-                        request.getTargetUserId(), request.getLockType(), request.getActorUserId()))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(result -> {
+            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+            RestraintStateService.LockResult result) {
+        return Mono.defer(() -> {
                     String message = switch (result) {
                         case APPLIED, REMOVED -> "Request accepted. The lock change was applied.";
                         case NO_ACTIVE_RESTRAINT -> "Request accepted, but there are no active restraints.";
@@ -113,6 +101,7 @@ public class ConsentRestraintButtonListener {
                         case PERMALOCKED -> "Request accepted, but the restraints are already permanently locked.";
                         case TIMELOCKED -> "Request accepted, but the restraints are already timelocked.";
                         case LOCKED_BY_ANOTHER_USER -> "Request accepted, but another user owns the active lock.";
+                        case TOY_SUIT_ACTIVE -> "Request accepted, but an active toy suit prevents lock changes.";
                         case CONSENT_DENIED -> "The approved request could not be applied.";
                     };
                     Mono<Void> editRequest = event.edit(message).withComponents();
@@ -123,18 +112,16 @@ public class ConsentRestraintButtonListener {
     }
 
     private Mono<Void> applyAcceptedTimelock(ButtonInteractionEvent event,
-            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request) {
-        return Mono.fromCallable(() -> restraintStateService.applyTimelockApproved(request.getGuildId(),
-                        request.getTargetUserId(), request.getActorUserId(),
-                        Duration.ofMinutes(request.getDurationMinutes())))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(result -> {
+            com.cixtrowolf.protoseal.persistence.consent.ConsentRestraintRequest request,
+            RestraintStateService.TimelockResult result) {
+        return Mono.defer(() -> {
                     String message = switch (result) {
                         case APPLIED -> "Request accepted. The timelock was applied.";
                         case NO_ACTIVE_RESTRAINT -> "Request accepted, but there are no active restraints.";
                         case ALREADY_LOCKED -> "Request accepted, but the restraints are already locked.";
                         case PERMALOCKED -> "Request accepted, but the restraints are permanently locked.";
                         case INVALID_DURATION -> "The approved timelock duration is no longer valid.";
+                        case TOY_SUIT_ACTIVE -> "Request accepted, but an active toy suit prevents lock changes.";
                         case CONSENT_DENIED -> "The approved request could not be applied.";
                     };
                     Mono<Void> editRequest = event.edit(message).withComponents();

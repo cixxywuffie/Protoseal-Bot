@@ -14,7 +14,9 @@ Created by [CixtroWolf](https://bsky.app/profile/bsky.cixtrowolf.com).
 - Active timelocks expire automatically and survive bot restarts.
 - Permalocks and active timelocks can only be cleared early through `/safeword`.
 - Newly applied restraints inherit an active lock.
-- Active mitts prevent applying, changing or removing any other restraint until the mitts are removed.
+- Active mitts prevent applying, changing or removing any other restraint until the mitts are removed,
+  except for the gag changes explicitly allowed during a toy suit.
+- Confirmed toy suit presets temporarily replace all restraint states and restore them on normal removal.
 - Per-server consent preferences.
 - Owner invitations that must be accepted by the invited user through DM.
 - Administrator-only consent reset tools.
@@ -47,6 +49,7 @@ Consent is scoped to each Discord server. Administrators can use `/consentreset`
 | `/hood` | `target`, `type` | Apply or remove deprivation, bondage, animal-themed and other hoods. |
 | `/straitjacket` | `target`, `type` | Change straitjacket straps and sleeve configurations. |
 | `/suits` | `target`, `type` | Apply or remove latex, plush, animal, drone, sack and other restraint suits. |
+| `/toysuit` | `target`, `action`, `rank` | Apply an Alpha, Beta or Omega toy suit with confirmation, or remove it and restore previous restraints. |
 | `/mitts` | `target`, `type` | Apply mittens, puppy paws, horse or cow hooves, and ducky mitts. |
 | `/chastity` | `target`, `type` | Apply a cage, belt, null-bulge or udder-style restraint. |
 | `/blindfold` | `target`, `type` | Apply leather, bandage, goggles, paneled or opaque-contact blindfolds. |
@@ -78,6 +81,25 @@ where the bot must remain unavailable. `/channelconfig list` shows that blacklis
 it. The NSFW status is checked dynamically, so changing it in Discord immediately updates the filter.
 `/channelconfig` and the safety command `/safeword` remain available outside NSFW channels so that
 configuration and safety actions cannot become unreachable.
+
+### Toy suits
+
+`/toysuit target:@user action:Apply rank:Alpha` shows a confirmation before applying the preset.
+Alpha uses a toy suit, ballgag, drone hood, default mitts and rubber collar. Beta also adds front
+cuffs and taut leg cuffs; Omega instead adds an armbinder and spreader bar. Other zones, including
+chastity, are disabled while the preset is active. The separate `Toy suit` choice in `/suits`
+remains an ordinary single-zone suit.
+
+The confirmation lists the effects. In `ask` mode the target's confirmation is the consent request;
+otherwise the requester confirms and normal consent rules apply. Requests expire after five minutes.
+Activation is rejected when an active restraint is locked. The previous restraint states and gag
+intensity are saved persistently and restored on normal removal. Reapplying the same rank does nothing;
+remove an active suit before choosing another rank.
+
+While a toy suit is active, individual restraint changes are blocked except changing the gag type
+or intensity; the gag cannot be removed. Lock and timelock changes are also blocked in this first
+version. An authorized person other than the wearer can request normal removal, subject to consent.
+`/safeword` clears all current restraints and discards the saved snapshot without restoring it.
 
 ### Gag speech effect
 
