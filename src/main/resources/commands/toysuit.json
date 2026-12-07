@@ -30,6 +30,14 @@
         { "name": "Beta", "value": "BETA" },
         { "name": "Omega", "value": "OMEGA" }
       ]
+    },
+    {
+      "name": "minutes",
+      "description": "Optional timelock duration for apply, from 1 minute to 30 days.",
+      "type": 4,
+      "required": false,
+      "min_value": 1,
+      "max_value": 43200
     }
   ]
 }

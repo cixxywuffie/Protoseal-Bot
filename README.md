@@ -15,7 +15,7 @@ Created by [CixtroWolf](https://bsky.app/profile/bsky.cixtrowolf.com).
 - Permalocks and active timelocks can only be cleared early through `/safeword`.
 - Newly applied restraints inherit an active lock.
 - Active mitts prevent applying, changing or removing any other restraint until the mitts are removed,
-  except for the gag changes explicitly allowed during a toy suit.
+  except for gag changes, `/confine` and `/encase` explicitly allowed during a toy suit.
 - Confirmed toy suit presets temporarily replace all restraint states and restore them on normal removal.
 - Per-server consent preferences.
 - Owner invitations that must be accepted by the invited user through DM.
@@ -49,7 +49,7 @@ Consent is scoped to each Discord server. Administrators can use `/consentreset`
 | `/hood` | `target`, `type` | Apply or remove deprivation, bondage, animal-themed and other hoods. |
 | `/straitjacket` | `target`, `type` | Change straitjacket straps and sleeve configurations. |
 | `/suits` | `target`, `type` | Apply or remove latex, plush, animal, drone, sack and other restraint suits. |
-| `/toysuit` | `target`, `action`, `rank` | Apply an Alpha, Beta or Omega toy suit with confirmation, or remove it and restore previous restraints. |
+| `/toysuit` | `target`, `action`, `rank`, `minutes` | Apply an Alpha, Beta or Omega toy suit with confirmation and optional timelock, or remove it and restore previous restraints. |
 | `/mitts` | `target`, `type` | Apply mittens, puppy paws, horse or cow hooves, and ducky mitts. |
 | `/chastity` | `target`, `type` | Apply a cage, belt, null-bulge or udder-style restraint. |
 | `/blindfold` | `target`, `type` | Apply leather, bandage, goggles, paneled or opaque-contact blindfolds. |
@@ -87,18 +87,30 @@ configuration and safety actions cannot become unreachable.
 `/toysuit target:@user action:Apply rank:Alpha` shows a confirmation before applying the preset.
 Alpha uses a toy suit, ballgag, drone hood, default mitts and rubber collar. Beta also adds front
 cuffs and taut leg cuffs; Omega instead adds an armbinder and spreader bar. Other zones, including
-chastity, are disabled while the preset is active. The separate `Toy suit` choice in `/suits`
+chastity, are disabled on activation. The separate `Toy suit` choice in `/suits`
 remains an ordinary single-zone suit.
 
 The confirmation lists the effects. In `ask` mode the target's confirmation is the consent request;
 otherwise the requester confirms and normal consent rules apply. Requests expire after five minutes.
 Activation is rejected when an active restraint is locked. The previous restraint states and gag
 intensity are saved persistently and restored on normal removal. Reapplying the same rank does nothing;
-remove an active suit before choosing another rank.
+remove an active suit before choosing another rank. After successful confirmation, the transformation
+is posted publicly in the channel where the command was requested; the confirmation itself remains private.
+Cancelling an activation request posts an escape message in the original channel and leaves restraints unchanged.
 
-While a toy suit is active, individual restraint changes are blocked except changing the gag type
+Optionally set `minutes` on activation to between 1 and 43200 (30 days). The timelock starts on
+confirmation, prevents normal early removal by anyone, and automatically restores the saved state
+when it expires. `/safeword` still clears everything immediately without restoration. Expiry is
+persisted across restarts and checked every five seconds when the bot is running; `/rdstatus` shows
+**Timed toy suit lock** and its expiry under lock status.
+Omit `minutes` for an indefinite toy suit that an authorized person can remove normally.
+
+While a toy suit is active, `/confine` and `/encase` can be applied, changed or removed, subject
+to normal consent. Their previous states are restored on normal toy suit removal, replacing any changes
+made while it was active. Other individual restraint changes are blocked except changing the gag type
 or intensity; the gag cannot be removed. Lock and timelock changes are also blocked in this first
-version. An authorized person other than the wearer can request normal removal, subject to consent.
+version. `/rdstatus` shows **Toy suit lock** for an indefinite suit. An authorized person
+other than the wearer can request normal removal, subject to consent.
 `/safeword` clears all current restraints and discards the saved snapshot without restoring it.
 
 ### Gag speech effect
@@ -277,6 +289,9 @@ and `DB_PASSWORD`. By default, the profile connects to the `mariadb` service fro
 `protoseal_dev` database and `protoseal` user. Set `DB_URL` and, when needed, `DB_USERNAME` in `.env`
 to use an external MariaDB instance instead. The production profile currently defaults `JPA_DDL_AUTO`
 to `update`; move to versioned migrations and set it to `validate` before a public launch.
+The Toy Suit timelock adds nullable `duration_minutes` to `toy_suit_requests` and nullable
+`expires_at` to `toy_suit_sessions`; installations using `validate` or `none` need a schema
+migration before upgrading. Existing sessions without an expiry remain indefinite.
 
 ## Tests
 

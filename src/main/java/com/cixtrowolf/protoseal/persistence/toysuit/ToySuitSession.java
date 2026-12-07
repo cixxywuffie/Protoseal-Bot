@@ -10,6 +10,7 @@ import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import java.time.Instant;
 
 @Entity
 @Table(name = "toy_suit_sessions")
@@ -32,20 +33,24 @@ public class ToySuitSession {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "gag_intensity", nullable = false, length = 16)
     private GagIntensity gagIntensity;
+    @Column(name = "expires_at")
+    private Instant expiresAt;
 
     protected ToySuitSession() {}
 
     public ToySuitSession(String guildId, String userId, ToySuitService.Rank rank,
-                          String snapshot, GagIntensity gagIntensity) {
+                          String snapshot, GagIntensity gagIntensity, Instant expiresAt) {
         this.id = guildId + ":" + userId;
         this.guildId = guildId;
         this.userId = userId;
         this.rank = rank;
         this.snapshot = snapshot;
         this.gagIntensity = gagIntensity;
+        this.expiresAt = expiresAt;
     }
 
     public ToySuitService.Rank getRank() { return rank; }
     public String getSnapshot() { return snapshot; }
     public GagIntensity getGagIntensity() { return gagIntensity; }
+    public Instant getExpiresAt() { return expiresAt; }
 }

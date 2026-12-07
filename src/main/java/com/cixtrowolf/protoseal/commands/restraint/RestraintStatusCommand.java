@@ -59,7 +59,7 @@ public class RestraintStatusCommand implements SlashCommandInterface {
                         .withEmbeds(createStatusEmbed(user, status))));
     }
 
-    private EmbedCreateSpec createStatusEmbed(User user, RestraintStateService.StatusSnapshot status) {
+    EmbedCreateSpec createStatusEmbed(User user, RestraintStateService.StatusSnapshot status) {
         List<RestraintState> states = status.states();
         var embed = EmbedCreateSpec.builder()
                 .color(Color.of(EMBED_COLOR))
@@ -69,23 +69,27 @@ public class RestraintStatusCommand implements SlashCommandInterface {
         embed.addField("🤝 Consent", formatConsent(status.consent()), false);
         embed.addField("Gag speech preference", status.intensity().name().toLowerCase(java.util.Locale.ROOT), false);
         status.toySuit().ifPresent(rank -> embed.addField("Toy suit: " + rank.name(),
-                "Active restraints are part of the toy suit and cannot be changed individually. "
+                "Toy suit components cannot be changed individually. `/confine` and `/encase` can be changed. "
                         + "The gag type and intensity may be changed, but the gag cannot be removed. "
                         + "`/safeword` remains available.", false));
+
+        var activeLock = states.stream()
+                .filter(RestraintState::isLocked)
+                .findFirst();
+        if (status.toySuit().isPresent()) {
+            embed.addField("🔐 Lock status", status.toySuitExpiresAt()
+                    .map(expiry -> "**Timed toy suit lock** — expires <t:" + expiry.getEpochSecond() + ":R>")
+                    .orElse("**Toy suit lock**")
+                    + activeLock.map(state -> "\n" + formatLock(state)).orElse(""), false);
+        } else if (activeLock.isPresent()) {
+            embed.addField("🔐 Lock status", formatLock(activeLock.get()), false);
+        } else if (!states.isEmpty()) {
+            embed.addField("🔓 Lock status", "Unlocked", false);
+        }
 
         if (states.isEmpty()) {
             return embed.addField("Status", "✅ No active restraints.", false).build();
         }
-
-        states.stream()
-                .filter(RestraintState::isLocked)
-                .findFirst()
-                .ifPresentOrElse(
-                        state -> embed.addField(
-                                "🔐 Lock status",
-                                formatLock(state),
-                                false),
-                        () -> embed.addField("🔓 Lock status", "Unlocked", false));
 
         states.forEach(state -> embed.addField(
                 state.getZone().getEmoji() + " " + state.getZone().getDisplayName(),

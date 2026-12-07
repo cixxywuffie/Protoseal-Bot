@@ -26,7 +26,7 @@ public class HelpCommand implements SlashCommandInterface {
                 + "`/hood target level` — changes hood restraints.\n"
                 + "`/straitjacket target level` — changes straitjacket restraints.\n"
                 + "`/suits target level` — changes restraint suits.\n"
-                + "`/toysuit target action [rank]` — applies or removes a Toy Suit preset with confirmation; rank is required only for apply.\n"
+                + "`/toysuit target action [rank] [minutes]` — applies or removes a Toy Suit; optional minutes timelock applies only on activation.\n"
                 + "`/mitts target level` — changes restraint mitts.\n"
                 + "`/chastity target level` — changes a chastity restraint.\n"
                 + "`/blindfold target level` — changes a blindfold restraint.\n"
