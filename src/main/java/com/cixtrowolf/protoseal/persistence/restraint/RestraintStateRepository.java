@@ -10,6 +10,8 @@ public interface RestraintStateRepository extends JpaRepository<RestraintState, 
 
     Optional<RestraintState> findByGuildIdAndUserIdAndZone(String guildId, String userId, RestraintZone zone);
 
+    List<RestraintState> findByGuildIdAndUserId(String guildId, String userId);
+
     List<RestraintState> findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(
             String guildId, String userId, int level);
 

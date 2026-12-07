@@ -117,6 +117,7 @@ public class PermalockConfirmationListener {
             case PERMALOCKED -> "That user's restraints are already permanently locked.";
             case TIMELOCKED -> "That user's restraints are currently timelocked.";
             case LOCKED_BY_ANOTHER_USER -> "Permalock was not applied because another user owns the active lock.";
+            case TOY_SUIT_ACTIVE -> "Locks cannot be changed while a toy suit is active.";
             case CONSENT_DENIED -> "Permalock was not applied because the user's consent settings no longer allow it.";
             case NOT_LOCKED, REMOVED -> "Permalock could not be applied because the restraint state changed.";
             case APPLIED -> throw new IllegalStateException("Applied permalock handled before result switch");

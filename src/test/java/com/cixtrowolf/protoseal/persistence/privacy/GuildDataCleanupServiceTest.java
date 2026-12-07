@@ -25,7 +25,10 @@ class GuildDataCleanupServiceTest {
         var speechSettingsRepository = mock(GuildSpeechSettingsRepository.class);
         var service = new GuildDataCleanupService(restraintRepository, consentRepository,
                 ownerRequestRepository, restraintRequestRepository, guildChannelRepository,
-                blockedChannelRepository, speechSettingsRepository);
+                blockedChannelRepository, speechSettingsRepository,
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitSessionRepository.class),
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository.class),
+                mock(com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardRepository.class));
 
         service.deleteForGuild("guild");
 

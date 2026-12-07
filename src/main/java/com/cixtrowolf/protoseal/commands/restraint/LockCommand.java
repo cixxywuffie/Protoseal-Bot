@@ -144,6 +144,7 @@ public class LockCommand implements SlashCommandInterface {
                     .withEphemeral(true);
             case LOCKED_BY_ANOTHER_USER -> event.reply("Only the user who applied these locks can change or remove them.")
                     .withEphemeral(true);
+            case TOY_SUIT_ACTIVE -> event.reply("Locks cannot be changed while a toy suit is active.").withEphemeral(true);
             case CONSENT_DENIED -> event.reply(
                     "That user's consent settings do not allow you to manage their locks.")
                     .withEphemeral(true);

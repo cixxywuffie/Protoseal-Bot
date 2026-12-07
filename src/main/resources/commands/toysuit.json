@@ -1,0 +1,43 @@
+{
+  "name": "toysuit",
+  "description": "Apply or remove a Toy Suit preset with confirmation.",
+  "type": 1,
+  "nsfw": true,
+  "options": [
+    {
+      "name": "target",
+      "description": "User who will wear the Toy Suit.",
+      "type": 6,
+      "required": true
+    },
+    {
+      "name": "action",
+      "description": "Apply or remove a Toy Suit.",
+      "type": 3,
+      "required": true,
+      "choices": [
+        { "name": "Apply", "value": "APPLY" },
+        { "name": "Remove", "value": "REMOVE" }
+      ]
+    },
+    {
+      "name": "rank",
+      "description": "Required for apply; omit for remove.",
+      "type": 3,
+      "required": false,
+      "choices": [
+        { "name": "Alpha", "value": "ALPHA" },
+        { "name": "Beta", "value": "BETA" },
+        { "name": "Omega", "value": "OMEGA" }
+      ]
+    },
+    {
+      "name": "minutes",
+      "description": "Optional timelock duration for apply, from 1 minute to 30 days.",
+      "type": 4,
+      "required": false,
+      "min_value": 1,
+      "max_value": 43200
+    }
+  ]
+}

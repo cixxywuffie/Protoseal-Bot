@@ -32,7 +32,10 @@ class RestraintStateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RestraintStateService(repository, consentService);
+        service = new RestraintStateService(repository, consentService,
+                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService.class),
+                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitSessionRepository.class),
+                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository.class));
     }
 
     @Test
