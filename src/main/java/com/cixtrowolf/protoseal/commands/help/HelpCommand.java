@@ -23,6 +23,7 @@ public class HelpCommand implements SlashCommandInterface {
                 + "`/donate` — shows how to support the project.\n"
                 + "`/legcuffs target level` — changes leg restraints.\n"
                 + "`/gag target [type] [intensity]` — changes a gag and optionally its saved speech intensity.\n"
+                + "Prefix a message with `/>` to send it through the gag webhook without transformation.\n"
                 + "`/hood target level` — changes hood restraints.\n"
                 + "`/straitjacket target level` — changes straitjacket restraints.\n"
                 + "`/suits target level` — changes restraint suits.\n"

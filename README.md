@@ -136,6 +136,8 @@ and `t` to `f`; `medium` applies the stronger mapping to consonants while retain
 letter substitutions, not phonetic transcription. The transformer preserves
 case, message length, URLs, mentions, custom emoji and code blocks. It currently substitutes only
 ASCII letters, so text containing no transformable letters may remain unchanged.
+Prefix a message with `/>` (for example, `/> hello`) to send it through the webhook without speech
+transformation; the prefix and one following space are removed. A prefix-only message is left untouched.
 
 The bot posts a replacement with the author's display name and avatar using a bot-owned webhook, with
 mentions and link previews suppressed, then deletes the original only after Discord confirms publication.
