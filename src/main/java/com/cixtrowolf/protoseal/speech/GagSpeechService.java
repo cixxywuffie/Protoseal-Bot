@@ -12,6 +12,8 @@ import java.util.Optional;
 
 @Service
 public class GagSpeechService {
+    private static final String TRANSFORM_ESCAPE_PREFIX = "/>";
+
     private final RestraintStateRepository restraints;
     private final ConsentService consent;
     private final GagSpeechTransformer transformer;
@@ -37,6 +39,11 @@ public class GagSpeechService {
         var state = restraints.findByGuildIdAndUserIdAndZone(guildId, userId, RestraintZone.GAG);
         if (state.isEmpty() || state.get().getLevel() <= 0) return Optional.empty();
         int level = state.get().getLevel();
+        if (content.startsWith(TRANSFORM_ESCAPE_PREFIX)) {
+            String untransformed = content.substring(TRANSFORM_ESCAPE_PREFIX.length());
+            if (untransformed.startsWith(" ")) untransformed = untransformed.substring(1);
+            return untransformed.isBlank() ? Optional.empty() : Optional.of(untransformed);
+        }
         if (level == RestraintDefinition.REINDEER_MUZZLE_LEVEL) return Optional.of("Hrrn! Hrrn!");
         GagIntensity intensity = consent.getGagIntensity(guildId, userId).resolve(level);
         if (intensity == GagIntensity.NONE) return Optional.empty();
