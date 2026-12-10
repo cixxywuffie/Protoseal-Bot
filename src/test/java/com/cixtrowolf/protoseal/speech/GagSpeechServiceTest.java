@@ -68,6 +68,26 @@ class GagSpeechServiceTest {
     }
 
     @Test
+    void escapePrefixPublishesUntransformedTextAndOverridesSpecialGag() {
+        gag(1);
+        assertEquals(Optional.of("Hello there"), service.transform("guild", "user", "/> Hello there"));
+
+        gag(RestraintDefinition.REINDEER_MUZZLE_LEVEL);
+        assertEquals(Optional.of("Hello there"), service.transform("guild", "user", "/> Hello there"));
+        verifyNoInteractions(consent);
+    }
+
+    @Test
+    void escapePrefixMustBeAtStartAndCannotPublishAnEmptyMessage() {
+        gag(1);
+        when(consent.getGagIntensity("guild", "user")).thenReturn(GagIntensity.LIGHT);
+
+        assertTrue(service.transform("guild", "user", "Hello /> there").orElseThrow()
+                .startsWith("Hehho"));
+        assertTrue(service.transform("guild", "user", "/> ").isEmpty());
+    }
+
+    @Test
     void transformerProtectsDiscordTokensUrlsCodeAndUnicode() {
         String text = "Hello <@123> @everyone <:emoji:123> https://example.com/a `code` ```block``` 🦌";
         String result = transformer.transform(text, GagIntensity.EXTREME);
