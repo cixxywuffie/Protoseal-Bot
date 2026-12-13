@@ -86,9 +86,9 @@ configuration and safety actions cannot become unreachable.
 
 `/toysuit target:@user action:Apply rank:Alpha` shows a confirmation before applying the preset.
 Alpha uses a toy suit, ballgag, drone hood, default mitts and rubber collar. Beta also adds front
-cuffs and taut leg cuffs; Omega instead adds an armbinder and spreader bar. Other zones, including
-chastity, are disabled on activation. The separate `Toy suit` choice in `/suits`
-remains an ordinary single-zone suit.
+cuffs and taut leg cuffs; Omega instead adds an armbinder and spreader bar. All ranks also apply a
+null-bulge chastity restraint. Any previous chastity state is saved and restored when the Toy Suit is
+removed or expires. The separate `Toy suit` choice in `/suits` remains an ordinary single-zone suit.
 
 The confirmation lists the effects. In `ask` mode the target's confirmation is the consent request;
 otherwise the requester confirms and normal consent rules apply. Requests expire after five minutes.
