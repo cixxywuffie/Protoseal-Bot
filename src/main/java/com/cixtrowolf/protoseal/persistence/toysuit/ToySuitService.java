@@ -115,7 +115,7 @@ public class ToySuitService {
             return new Response(Result.APPLIED, request.getChannelId(), request.getTargetId());
         }
         restore(request.getGuildId(), request.getTargetId());
-        return Response.of(Result.REMOVED);
+        return new Response(Result.REMOVED, request.getChannelId(), request.getTargetId());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

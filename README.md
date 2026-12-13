@@ -95,7 +95,7 @@ otherwise the requester confirms and normal consent rules apply. Requests expire
 Activation is rejected when an active restraint is locked. The previous restraint states and gag
 intensity are saved persistently and restored on normal removal. Reapplying the same rank does nothing;
 remove an active suit before choosing another rank. After successful confirmation, the transformation
-is posted publicly in the channel where the command was requested; the confirmation itself remains private.
+or release is posted publicly in the channel where the command was requested; the confirmation itself remains private.
 Cancelling an activation request posts an escape message in the original channel and leaves restraints unchanged.
 
 Optionally set `minutes` on activation to between 1 and 43200 (30 days). The timelock starts on

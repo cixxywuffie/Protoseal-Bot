@@ -49,6 +49,13 @@ public class ToySuitButtonListener {
                                                 : "Toy Suit activated, but the transformation could not be posted in the original channel.")
                                         .withEmbeds().withComponents().then());
                     }
+                    if (response.result() == Result.REMOVED) {
+                        return publishMessage(response, removalMessage(response.targetId()))
+                                .flatMap(published -> event.editReply()
+                                        .withContent(published ? "Toy Suit removed. The release was posted in the original channel."
+                                                : "Toy Suit removed, but the release could not be posted in the original channel.")
+                                        .withEmbeds().withComponents().then());
+                    }
                     if (response.result() == Result.CANCELLED && response.channelId() != null) {
                         return publishMessage(response, escapeMessage(response.targetId()))
                                 .flatMap(published -> event.editReply()
@@ -88,6 +95,11 @@ public class ToySuitButtonListener {
 
     static String escapeMessage(String targetId) {
         return "<@" + targetId + "> escapes the Toy Suit, fleeing their transformation into a latex toy.";
+    }
+
+    static String removalMessage(String targetId) {
+        return "The Toy Suit unlocks and peels away from <@" + targetId
+                + ">, releasing them from their latex drone transformation as their previous restraints return.";
     }
 
     public static String resultMessage(Result result) {
