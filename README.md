@@ -292,8 +292,9 @@ and `DB_PASSWORD`. By default, the profile connects to the `mariadb` service fro
 to use an external MariaDB instance instead. The production profile currently defaults `JPA_DDL_AUTO`
 to `update`; move to versioned migrations and set it to `validate` before a public launch.
 The Toy Suit timelock adds nullable `duration_minutes` to `toy_suit_requests` and nullable
-`expires_at` to `toy_suit_sessions`; installations using `validate` or `none` need a schema
-migration before upgrading. Existing sessions without an expiry remain indefinite.
+`expires_at` and `channel_id` to `toy_suit_sessions`; installations using `validate` or `none` need a
+schema migration before upgrading. Existing sessions without an expiry remain indefinite. Existing
+timed sessions without a saved channel will still expire and restore, but cannot post the release message.
 
 ## Tests
 

@@ -235,7 +235,9 @@ class ToySuitPersistenceTest {
         assertEquals(60L, requests.findById(pending.token()).orElseThrow().getDurationMinutes());
         Instant before = Instant.now();
         assertEquals(APPLIED, toys.respond(pending.token(), "u", true).result());
-        var expiry = sessions.findByGuildIdAndUserId("g", "u").orElseThrow().getExpiresAt();
+        var session = sessions.findByGuildIdAndUserId("g", "u").orElseThrow();
+        var expiry = session.getExpiresAt();
+        assertEquals("c", session.getChannelId());
         assertFalse(expiry.isBefore(before.plusSeconds(3600)));
         assertFalse(expiry.isAfter(Instant.now().plusSeconds(3600)));
         assertEquals(expiry, restraints.getStatus("g", "u").toySuitExpiresAt().orElseThrow());
