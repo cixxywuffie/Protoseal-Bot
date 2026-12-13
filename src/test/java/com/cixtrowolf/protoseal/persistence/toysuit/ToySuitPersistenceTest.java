@@ -47,11 +47,14 @@ class ToySuitPersistenceTest {
     void betaSnapshotsAndRestoresPreviousStatesAndGagPreference() {
         restraints.saveState("g", "u", RestraintZone.GAG, 2, "u", "bitgag", GagIntensity.STRONG);
         restraints.saveState("g", "u", RestraintZone.BLINDFOLD, 1, "u", "default");
+        restraints.saveState("g", "u", RestraintZone.CHASTITY, 1, "u", "cage");
         apply("u", BETA);
         var states = restraints.findActiveStates("g", "u").stream()
                 .collect(Collectors.toMap(state -> state.getZone(), Function.identity()));
-        assertEquals(7, states.size());
+        assertEquals(8, states.size());
         assertFalse(states.containsKey(RestraintZone.BLINDFOLD));
+        assertEquals(3, states.get(RestraintZone.CHASTITY).getLevel());
+        assertEquals("null bulge", states.get(RestraintZone.CHASTITY).getName());
         assertEquals("front cuffs", states.get(RestraintZone.ARMS).getName());
         assertEquals("taut cuffs", states.get(RestraintZone.LEGS).getName());
         assertEquals(RestraintStateService.StateUpdateResult.TOY_SUIT_ACTIVE,
@@ -68,9 +71,11 @@ class ToySuitPersistenceTest {
         assertEquals(REMOVED, toys.respond(removal.token(), "other", true).result());
         var restored = restraints.findActiveStates("g", "u").stream()
                 .collect(Collectors.toMap(state -> state.getZone(), Function.identity()));
-        assertEquals(2, restored.size());
+        assertEquals(3, restored.size());
         assertEquals(2, restored.get(RestraintZone.GAG).getLevel());
         assertTrue(restored.containsKey(RestraintZone.BLINDFOLD));
+        assertEquals(1, restored.get(RestraintZone.CHASTITY).getLevel());
+        assertEquals("cage", restored.get(RestraintZone.CHASTITY).getName());
         assertEquals(GagIntensity.STRONG, consent.getGagIntensity("g", "u"));
         assertTrue(sessions.findByGuildIdAndUserId("g", "u").isEmpty());
         assertEquals(NOT_FOUND, toys.respond(removal.token(), "other", true).result());
@@ -78,7 +83,7 @@ class ToySuitPersistenceTest {
 
     @Test
     void ranksHaveExpectedZones() {
-        for (var entry : Map.of(ALPHA, 5, BETA, 7, OMEGA, 7).entrySet()) {
+        for (var entry : Map.of(ALPHA, 6, BETA, 8, OMEGA, 8).entrySet()) {
             String user = entry.getKey().name();
             apply(user, entry.getKey());
             assertEquals(entry.getValue(), restraints.findActiveStates("g", user).size());
@@ -127,7 +132,7 @@ class ToySuitPersistenceTest {
             assertEquals(RestraintStateService.StateUpdateResult.UPDATED,
                     actions.respond(request, "u", true).restraint());
         }
-        assertEquals(7, restraints.findActiveStates("g", "u").size());
+        assertEquals(8, restraints.findActiveStates("g", "u").size());
         restraints.clearStates("g", "u");
         assertTrue(restraints.findActiveStates("g", "u").isEmpty());
         assertTrue(sessions.findByGuildIdAndUserId("g", "u").isEmpty());
@@ -193,7 +198,7 @@ class ToySuitPersistenceTest {
         assertEquals(CANCELLED, cancellation.result());
         assertNull(cancellation.channelId());
         assertNull(cancellation.targetId());
-        assertEquals(5, restraints.findActiveStates("g", "u").size());
+        assertEquals(6, restraints.findActiveStates("g", "u").size());
     }
 
     @Test

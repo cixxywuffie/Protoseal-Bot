@@ -196,6 +196,7 @@ public class ToySuitService {
         add(result, RestraintDefinition.HOOD, 8);
         add(result, RestraintDefinition.MITTS, 1);
         add(result, RestraintDefinition.COLLAR, 3);
+        add(result, RestraintDefinition.CHASTITY, 3);
         if (rank == Rank.BETA) {
             add(result, RestraintDefinition.ARM_CUFFS, 7);
             add(result, RestraintDefinition.LEG_CUFFS, 2);
