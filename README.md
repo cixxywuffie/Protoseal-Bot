@@ -50,7 +50,7 @@ Consent is scoped to each Discord server. Administrators can use `/consentreset`
 | `/straitjacket` | `target`, `type` | Change straitjacket straps and sleeve configurations. |
 | `/suits` | `target`, `type` | Apply or remove latex, plush, animal, drone, sack and other restraint suits. |
 | `/toysuit` | `target`, `action`, `rank`, `minutes` | Apply an Alpha, Beta or Omega toy suit with confirmation and optional timelock, or remove it and restore previous restraints. |
-| `/mitts` | `target`, `type` | Apply mittens, puppy paws, horse or cow hooves, and ducky mitts. |
+| `/mitts` | `target`, `type` | Apply ball mittens, puppy paws, horse or cow hooves, and ducky mitts. |
 | `/chastity` | `target`, `type` | Apply a cage, belt, null-bulge or udder-style restraint. |
 | `/blindfold` | `target`, `type` | Apply leather, bandage, goggles, paneled or opaque-contact blindfolds. |
 | `/collar` | `target`, `type` | Apply or remove leather, latex, rubber, chain and iron collars. |
@@ -249,6 +249,7 @@ network. If `DB_NAME` changes, update the database name at the end of `DB_URL` a
 Development data is stored in an H2 database under `data/`. This directory is ignored by Git, so local test data is not uploaded to the repository.
 
 The current configuration is intended for development. A production deployment should use an external database, backups, restricted credentials and schema migrations.
+On startup, legacy MITTS level 1 rows named `default` are renamed to `ball`; the update is idempotent and preserves their restraint state.
 
 ## Podman and MariaDB
 

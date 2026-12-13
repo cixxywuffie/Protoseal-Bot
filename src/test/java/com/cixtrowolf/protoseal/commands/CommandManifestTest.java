@@ -71,6 +71,14 @@ class CommandManifestTest {
     }
 
     @Test
+    void mittsManifestNamesTheDefaultTypeBallMittens() throws IOException {
+        JsonNode choice = findOption(readManifest("mitts"), "type").path("choices").get(1);
+
+        assertEquals(1, choice.path("value").asInt());
+        assertEquals("Ball mittens", choice.path("name").asText());
+    }
+
+    @Test
     void lockManifestExposesEverySupportedLockType() throws IOException {
         JsonNode lockType = findOption(readManifest("lock"), "type");
         Set<String> registeredValues = new HashSet<>();

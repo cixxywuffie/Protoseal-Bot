@@ -87,7 +87,7 @@ public enum RestraintDefinition {
             level("sleeper suit","%s fastens %s into a padded sleeper suit", "%s fastens themselves into a padded sleeper suit")),
     MITTS("mitts", RestraintZone.MITTS,
             level("none","%s removes %s's mitts, freeing their paws", "%s removes their own mitts, freeing their paws"),
-            level("default","%s fits a pair of soft mittens over %s's paws", "%s fits a pair of soft mittens over their own paws"),
+            level("ball","%s fits a pair of soft ball mittens over %s's paws", "%s fits a pair of soft ball mittens over their own paws"),
             level("puppy","%s secures a pair of puppy paws over %s's hands", "%s secures a pair of puppy paws over their own hands"),
             level("hooves","%s fastens a pair of horse hooves over %s's hands", "%s fastens a pair of horse hooves over their own hands"),
             level("cow hooves","%s secures a pair of cow hooves over %s's hands", "%s secures cow hooves over their own hands"),
