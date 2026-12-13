@@ -1,6 +1,10 @@
 package com.cixtrowolf.protoseal.persistence.restraint;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 import com.cixtrowolf.protoseal.model.restraint.RestraintZone;
 
 import java.util.List;
@@ -20,4 +24,11 @@ public interface RestraintStateRepository extends JpaRepository<RestraintState, 
     void deleteAllByGuildId(String guildId);
 
     List<RestraintState> findByGuildIdAndLockedByUserId(String guildId, String lockedByUserId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE RestraintState state SET state.name = :newName "
+            + "WHERE state.zone = :zone AND state.level = :level AND state.name = :oldName")
+    int renameLevelName(@Param("zone") RestraintZone zone, @Param("level") int level,
+                        @Param("oldName") String oldName, @Param("newName") String newName);
 }

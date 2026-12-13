@@ -39,6 +39,11 @@ class RestraintDefinitionTest {
     }
 
     @Test
+    void mittsDefaultLevelIsNamedBall() {
+        assertEquals("ball", RestraintDefinition.MITTS.getLevel(1).name());
+    }
+
+    @Test
     void commandNamesZonesAndDatabaseIdsStayUnique() {
         assertEquals(RestraintDefinition.values().length,
                 Stream.of(RestraintDefinition.values()).map(RestraintDefinition::getCommandName).distinct().count());
