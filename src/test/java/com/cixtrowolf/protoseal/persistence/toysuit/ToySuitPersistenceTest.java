@@ -68,7 +68,10 @@ class ToySuitPersistenceTest {
         assertEquals(SELF_REMOVAL, toys.prepare("g", "u", "u", "c", REMOVE, null).result());
         consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         var removal = toys.prepare("g", "u", "other", "c", REMOVE, null);
-        assertEquals(REMOVED, toys.respond(removal.token(), "other", true).result());
+        var response = toys.respond(removal.token(), "other", true);
+        assertEquals(REMOVED, response.result());
+        assertEquals("c", response.channelId());
+        assertEquals("u", response.targetId());
         var restored = restraints.findActiveStates("g", "u").stream()
                 .collect(Collectors.toMap(state -> state.getZone(), Function.identity()));
         assertEquals(3, restored.size());
