@@ -42,6 +42,14 @@ class ToySuitButtonListenerTest {
     }
 
     @Test
+    void successfulRemovalDescribesTheRelease() {
+        String message = ToySuitButtonListener.removalMessage("123");
+        assertTrue(message.contains("<@123>"));
+        assertTrue(message.contains("unlocks and peels away"));
+        assertTrue(message.contains("previous restraints return"));
+    }
+
+    @Test
     void postsTransformationToTheOriginalChannel() {
         var client = mock(GatewayDiscordClient.class);
         when(client.on(eq(ButtonInteractionEvent.class), any())).thenReturn(Flux.empty());
@@ -86,6 +94,22 @@ class ToySuitButtonListenerTest {
         assertTrue(message.contains("<@456>"));
         assertTrue(message.contains("latex toy"));
         assertEquals(Boolean.TRUE, listener.publishMessage(new Response(Result.CANCELLED, "123", "456"), message).block());
+        var spec = ArgumentCaptor.forClass(MessageCreateSpec.class);
+        verify(channel).createMessage(spec.capture());
+        assertEquals(message, spec.getValue().content().get());
+    }
+
+    @Test
+    void postsReleaseToTheOriginalChannel() {
+        var client = mock(GatewayDiscordClient.class);
+        when(client.on(eq(ButtonInteractionEvent.class), any())).thenReturn(Flux.empty());
+        var channel = mock(MessageChannel.class);
+        when(client.getChannelById(Snowflake.of("123"))).thenReturn(Mono.just(channel));
+        when(channel.createMessage(any(MessageCreateSpec.class))).thenReturn(Mono.just(mock(Message.class)));
+        var listener = new ToySuitButtonListener(mock(ToySuitService.class), client);
+        String message = ToySuitButtonListener.removalMessage("456");
+
+        assertEquals(Boolean.TRUE, listener.publishMessage(new Response(Result.REMOVED, "123", "456"), message).block());
         var spec = ArgumentCaptor.forClass(MessageCreateSpec.class);
         verify(channel).createMessage(spec.capture());
         assertEquals(message, spec.getValue().content().get());

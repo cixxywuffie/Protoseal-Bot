@@ -86,16 +86,16 @@ configuration and safety actions cannot become unreachable.
 
 `/toysuit target:@user action:Apply rank:Alpha` shows a confirmation before applying the preset.
 Alpha uses a toy suit, ballgag, drone hood, default mitts and rubber collar. Beta also adds front
-cuffs and taut leg cuffs; Omega instead adds an armbinder and spreader bar. Other zones, including
-chastity, are disabled on activation. The separate `Toy suit` choice in `/suits`
-remains an ordinary single-zone suit.
+cuffs and taut leg cuffs; Omega instead adds an armbinder and spreader bar. All ranks also apply a
+null-bulge chastity restraint. Any previous chastity state is saved and restored when the Toy Suit is
+removed or expires. The separate `Toy suit` choice in `/suits` remains an ordinary single-zone suit.
 
 The confirmation lists the effects. In `ask` mode the target's confirmation is the consent request;
 otherwise the requester confirms and normal consent rules apply. Requests expire after five minutes.
 Activation is rejected when an active restraint is locked. The previous restraint states and gag
 intensity are saved persistently and restored on normal removal. Reapplying the same rank does nothing;
 remove an active suit before choosing another rank. After successful confirmation, the transformation
-is posted publicly in the channel where the command was requested; the confirmation itself remains private.
+or release is posted publicly in the channel where the command was requested; the confirmation itself remains private.
 Cancelling an activation request posts an escape message in the original channel and leaves restraints unchanged.
 
 Optionally set `minutes` on activation to between 1 and 43200 (30 days). The timelock starts on
@@ -292,8 +292,9 @@ and `DB_PASSWORD`. By default, the profile connects to the `mariadb` service fro
 to use an external MariaDB instance instead. The production profile currently defaults `JPA_DDL_AUTO`
 to `update`; move to versioned migrations and set it to `validate` before a public launch.
 The Toy Suit timelock adds nullable `duration_minutes` to `toy_suit_requests` and nullable
-`expires_at` to `toy_suit_sessions`; installations using `validate` or `none` need a schema
-migration before upgrading. Existing sessions without an expiry remain indefinite.
+`expires_at` and `channel_id` to `toy_suit_sessions`; installations using `validate` or `none` need a
+schema migration before upgrading. Existing sessions without an expiry remain indefinite. Existing
+timed sessions without a saved channel will still expire and restore, but cannot post the release message.
 
 ## Tests
 

@@ -10,6 +10,7 @@ public interface ToySuitSessionRepository extends JpaRepository<ToySuitSession, 
     interface ExpiredTarget {
         String getGuildId();
         String getUserId();
+        String getChannelId();
     }
 
     List<ExpiredTarget> findByExpiresAtLessThanEqual(Instant now);
