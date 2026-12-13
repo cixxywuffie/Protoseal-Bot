@@ -111,7 +111,8 @@ public class ToySuitService {
         Result stateResult = checkState(request.getGuildId(), request.getTargetId(), request.getAction(), request.getRank());
         if (stateResult != null) return Response.of(stateResult);
         if (request.getAction() == Action.APPLY) {
-            apply(request.getGuildId(), request.getTargetId(), request.getRank(), request.getDurationMinutes());
+            apply(request.getGuildId(), request.getTargetId(), request.getRank(), request.getDurationMinutes(),
+                    request.getChannelId());
             return new Response(Result.APPLIED, request.getChannelId(), request.getTargetId());
         }
         restore(request.getGuildId(), request.getTargetId());
@@ -139,7 +140,7 @@ public class ToySuitService {
         return null;
     }
 
-    private void apply(String guildId, String userId, Rank rank, Long durationMinutes) {
+    private void apply(String guildId, String userId, Rank rank, Long durationMinutes, String channelId) {
         List<RestraintState> existing = states.findByGuildIdAndUserId(guildId, userId);
         List<Snapshot> snapshot = existing.stream().map(state -> new Snapshot(state.getZone(), state.getLevel(),
                 state.getName(), state.isLocked() ? state.getLockType() : null,
@@ -147,7 +148,8 @@ public class ToySuitService {
                 state.isLocked() && state.getLockExpiresAt() != null ? state.getLockExpiresAt().toEpochMilli() : null)).toList();
         sessions.save(new ToySuitSession(guildId, userId, rank, writeSnapshot(snapshot),
                 consent.getGagIntensity(guildId, userId),
-                durationMinutes == null ? null : Instant.now().plus(Duration.ofMinutes(durationMinutes))));
+                durationMinutes == null ? null : Instant.now().plus(Duration.ofMinutes(durationMinutes)),
+                durationMinutes == null ? null : channelId));
         Map<RestraintZone, Component> preset = preset(rank);
         for (RestraintState state : existing) {
             Component component = preset.remove(state.getZone());

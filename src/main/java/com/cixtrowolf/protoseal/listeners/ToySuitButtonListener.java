@@ -97,7 +97,7 @@ public class ToySuitButtonListener {
         return "<@" + targetId + "> escapes the Toy Suit, fleeing their transformation into a latex toy.";
     }
 
-    static String removalMessage(String targetId) {
+    public static String removalMessage(String targetId) {
         return "The Toy Suit unlocks and peels away from <@" + targetId
                 + ">, releasing them from their latex drone transformation as their previous restraints return.";
     }

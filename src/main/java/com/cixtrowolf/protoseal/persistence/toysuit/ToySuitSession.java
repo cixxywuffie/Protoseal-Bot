@@ -35,11 +35,13 @@ public class ToySuitSession {
     private GagIntensity gagIntensity;
     @Column(name = "expires_at")
     private Instant expiresAt;
+    @Column(name = "channel_id", length = 32)
+    private String channelId;
 
     protected ToySuitSession() {}
 
     public ToySuitSession(String guildId, String userId, ToySuitService.Rank rank,
-                          String snapshot, GagIntensity gagIntensity, Instant expiresAt) {
+                          String snapshot, GagIntensity gagIntensity, Instant expiresAt, String channelId) {
         this.id = guildId + ":" + userId;
         this.guildId = guildId;
         this.userId = userId;
@@ -47,10 +49,12 @@ public class ToySuitSession {
         this.snapshot = snapshot;
         this.gagIntensity = gagIntensity;
         this.expiresAt = expiresAt;
+        this.channelId = channelId;
     }
 
     public ToySuitService.Rank getRank() { return rank; }
     public String getSnapshot() { return snapshot; }
     public GagIntensity getGagIntensity() { return gagIntensity; }
     public Instant getExpiresAt() { return expiresAt; }
+    public String getChannelId() { return channelId; }
 }
