@@ -53,7 +53,7 @@ public class UserDataCleanupService {
 
         // Owner mode cannot remain linked to a member who is no longer in the guild.
         consentSettingRepository.findByGuildIdAndOwnerUserId(guildId, userId)
-                .forEach(setting -> setting.update(ConsentMode.SELF_ONLY, null));
+                .forEach(setting -> setting.update(ConsentMode.ASK, null));
         consentSettingRepository.deleteByGuildIdAndUserId(guildId, userId);
 
         ownerRequestRepository.deleteByGuildIdAndRequesterUserId(guildId, userId);

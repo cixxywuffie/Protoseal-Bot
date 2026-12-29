@@ -91,6 +91,23 @@ class RestraintStateServiceTest {
     }
 
     @Test
+    void publicUserCannotRemoveOwnRestraintButOthersCan() {
+        when(consentService.canManageRestraints("guild", "target", "target")).thenReturn(true);
+        when(consentService.canManageRestraints("guild", "target", "actor")).thenReturn(true);
+        when(consentService.blocksSelfRemoval("guild", "target", "target")).thenReturn(true);
+        var gag = state(RestraintZone.GAG, 1, "ball gag");
+        when(repository.findByGuildIdAndUserIdAndZone("guild", "target", RestraintZone.GAG))
+                .thenReturn(Optional.of(gag));
+
+        assertEquals(RestraintStateService.StateUpdateResult.SELF_REMOVAL_DENIED,
+                service.saveState("guild", "target", RestraintZone.GAG, 0, "target", "none"));
+        assertEquals(1, gag.getLevel());
+        assertEquals(RestraintStateService.StateUpdateResult.UPDATED,
+                service.saveState("guild", "target", RestraintZone.GAG, 0, "actor", "none"));
+        assertEquals(0, gag.getLevel());
+    }
+
+    @Test
     void acceptedAskRequestBypassesOnlyTheConsentCheck() {
         when(repository.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc("guild", "target", 0))
                 .thenReturn(List.of());

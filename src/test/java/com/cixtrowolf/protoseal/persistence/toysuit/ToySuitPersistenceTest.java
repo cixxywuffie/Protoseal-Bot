@@ -45,6 +45,7 @@ class ToySuitPersistenceTest {
 
     @Test
     void betaSnapshotsAndRestoresPreviousStatesAndGagPreference() {
+        consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         restraints.saveState("g", "u", RestraintZone.GAG, 2, "u", "bitgag", GagIntensity.STRONG);
         restraints.saveState("g", "u", RestraintZone.BLINDFOLD, 1, "u", "default");
         restraints.saveState("g", "u", RestraintZone.CHASTITY, 1, "u", "cage");
@@ -66,7 +67,6 @@ class ToySuitPersistenceTest {
         assertEquals(ALREADY_ACTIVE, toys.prepare("g", "u", "u", "c", APPLY, BETA).result());
         assertEquals(DIFFERENT_ACTIVE, toys.prepare("g", "u", "u", "c", APPLY, OMEGA).result());
         assertEquals(SELF_REMOVAL, toys.prepare("g", "u", "u", "c", REMOVE, null).result());
-        consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         var removal = toys.prepare("g", "u", "other", "c", REMOVE, null);
         var response = toys.respond(removal.token(), "other", true);
         assertEquals(REMOVED, response.result());
@@ -85,6 +85,14 @@ class ToySuitPersistenceTest {
     }
 
     @Test
+    void publicUserCannotReplaceOwnRestraintsWithAToySuit() {
+        consent.updateConsent("g", "u", ConsentMode.PUBLIC, null);
+        restraints.saveState("g", "u", RestraintZone.BLINDFOLD, 1, "u", "default");
+        assertEquals(SELF_REPLACEMENT, toys.prepare("g", "u", "u", "c", APPLY, BETA).result());
+        assertNull(toys.prepare("g", "u", "other", "c", APPLY, BETA).result());
+    }
+
+    @Test
     void ranksHaveExpectedZones() {
         for (var entry : Map.of(ALPHA, 6, BETA, 8, OMEGA, 8).entrySet()) {
             String user = entry.getKey().name();
@@ -97,6 +105,7 @@ class ToySuitPersistenceTest {
     void confineAndEncaseCanBeChangedDuringEachRankAndPreviousStatesAreRestored() {
         for (var rank : ToySuitService.Rank.values()) {
             String user = rank.name();
+            consent.updateConsent("g", user, ConsentMode.EXPOSED, null);
             assertEquals(RestraintStateService.StateUpdateResult.UPDATED,
                     restraints.saveState("g", user, RestraintZone.CONFINE, 1, user, "cell"));
             apply(user, rank);
@@ -112,7 +121,6 @@ class ToySuitPersistenceTest {
             }
             assertEquals(RestraintStateService.StateUpdateResult.TOY_SUIT_ACTIVE,
                     restraints.saveState("g", user, RestraintZone.HOOD, 1, user, "gimp hood"));
-            consent.updateConsent("g", user, ConsentMode.EXPOSED, null);
             var removal = toys.prepare("g", user, "other", "c", REMOVE, null);
             assertEquals(REMOVED, toys.respond(removal.token(), "other", true).result());
             var restored = restraints.findActiveStates("g", user);
@@ -124,12 +132,12 @@ class ToySuitPersistenceTest {
 
     @Test
     void confineAndEncaseStillRequireConsentAndRespectSafeword() {
+        consent.updateConsent("g", "u", ConsentMode.ASK, null);
         apply("u", ALPHA);
         for (var zone : new RestraintZone[] {RestraintZone.CONFINE, RestraintZone.ENCASE}) {
             assertEquals(RestraintStateService.StateUpdateResult.CONSENT_DENIED,
                     restraints.saveState("g", "u", zone, 1, "actor", "first"));
         }
-        consent.updateConsent("g", "u", ConsentMode.ASK, null);
         for (var zone : new RestraintZone[] {RestraintZone.CONFINE, RestraintZone.ENCASE}) {
             String request = consent.createRestraintRequest("g", "u", "actor", "c", zone, 1, "first");
             assertEquals(RestraintStateService.StateUpdateResult.UPDATED,
@@ -152,9 +160,9 @@ class ToySuitPersistenceTest {
 
     @Test
     void safewordDiscardsSnapshotAndPendingRequests() {
+        consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         restraints.saveState("g", "u", RestraintZone.HOOD, 1, "u", "gimp hood");
         apply("u", ALPHA);
-        consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         var pending = toys.prepare("g", "u", "other", "c", REMOVE, null);
         restraints.clearStates("g", "u");
         assertEquals(NOT_FOUND, toys.respond(pending.token(), "other", true).result());
@@ -194,8 +202,8 @@ class ToySuitPersistenceTest {
 
     @Test
     void cancellingRemovalDoesNotAnnounceAnEscapeOrChangeState() {
-        apply("u", ALPHA);
         consent.updateConsent("g", "u", ConsentMode.ASK, null);
+        apply("u", ALPHA);
         var pending = toys.prepare("g", "u", "actor", "c", REMOVE, null);
         var cancellation = toys.respond(pending.token(), "u", false);
         assertEquals(CANCELLED, cancellation.result());
@@ -229,6 +237,7 @@ class ToySuitPersistenceTest {
 
     @Test
     void timedSuitExpiresAndRestoresSnapshotAndGagPreference() {
+        consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         restraints.saveState("g", "u", RestraintZone.GAG, 2, "u", "bitgag", GagIntensity.STRONG);
         var pending = toys.prepare("g", "u", "u", "c", APPLY, ALPHA, 60L);
         assertNull(pending.result());
@@ -242,7 +251,6 @@ class ToySuitPersistenceTest {
         assertFalse(expiry.isAfter(Instant.now().plusSeconds(3600)));
         assertEquals(expiry, restraints.getStatus("g", "u").toySuitExpiresAt().orElseThrow());
         assertFalse(toys.expire("g", "u"));
-        consent.updateConsent("g", "u", ConsentMode.EXPOSED, null);
         assertEquals(TIMELOCKED, toys.prepare("g", "u", "other", "c", REMOVE, null).result());
         assertEquals(SELF_REMOVAL, toys.prepare("g", "u", "u", "c", REMOVE, null).result());
         restraints.saveState("g", "u", RestraintZone.GAG, 3, "u", "tape", GagIntensity.LIGHT);
