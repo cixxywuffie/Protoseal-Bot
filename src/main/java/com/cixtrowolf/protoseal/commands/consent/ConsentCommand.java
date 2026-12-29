@@ -23,6 +23,8 @@ public class ConsentCommand implements SlashCommandInterface {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ConsentCommand.class);
     private static final int INVITATION_COLOR = 0x5865F2;
+    private static final String RESTRAINED_MESSAGE = "You cannot change your consent while you have active "
+            + "restraints. `/safeword` clears them and resets your consent to **ask**.";
     private final ConsentService consentService;
 
     public ConsentCommand(ConsentService consentService) {
@@ -74,14 +76,15 @@ public class ConsentCommand implements SlashCommandInterface {
 
     private Mono<Void> saveConsent(ChatInputInteractionEvent event, String guildId, String userId,
                                    ConsentMode mode, String ownerUserId) {
-        return Mono.fromRunnable(() -> consentService.updateConsent(guildId, userId, mode, ownerUserId))
+        return Mono.fromCallable(() -> consentService.updateConsent(guildId, userId, mode, ownerUserId))
                 .subscribeOn(Schedulers.boundedElastic())
-                .doOnSuccess(ignored -> LOGGER.info(
-                        "Consent updated guildId={} userId={} mode={} ownerId={}",
-                        guildId, userId, mode, ownerUserId))
+                .doOnNext(updated -> LOGGER.info(
+                        "Consent update guildId={} userId={} mode={} ownerId={} updated={}",
+                        guildId, userId, mode, ownerUserId, updated))
                 .doOnError(error -> LOGGER.error(
                         "Consent update failed guildId={} userId={} mode={}", guildId, userId, mode, error))
-                .then(editReply(event, consentMessage(mode, ownerUserId)));
+                .flatMap(updated -> editReply(event,
+                        updated ? consentMessage(mode, ownerUserId) : RESTRAINED_MESSAGE));
     }
 
     private Mono<Void> sendOwnerInvitation(ChatInputInteractionEvent event, User owner,
@@ -89,7 +92,11 @@ public class ConsentCommand implements SlashCommandInterface {
         return Mono.fromCallable(() -> consentService.createOwnerRequest(
                         guildId, requester.getId().asString(), owner.getId().asString()))
                 .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(token -> {
+                .flatMap(created -> {
+                    if (created.isEmpty()) {
+                        return editReply(event, RESTRAINED_MESSAGE);
+                    }
+                    String token = created.get();
                     Mono<Void> sendDm = event.getInteraction().getGuild()
                         .map(guild -> guild.getName())
                         .onErrorReturn("Unknown server")
@@ -131,8 +138,8 @@ public class ConsentCommand implements SlashCommandInterface {
                 .title("Owner consent invitation")
                 .description("**" + requester.getUsername() + "** is inviting you to become their owner for "
                         + "restraint roleplay.\n\nAccepting will allow you to manage their restraints and locks "
-                        + "under their current consent settings. They can revoke this relationship or use "
-                        + "`/safeword` at any time.\n\nOnly accept if you recognize the user and server and agree "
+                        + "                        under their current consent settings. They can revoke this relationship while "
+                                                + "unrestrained, or use `/safeword` at any time.\n\nOnly accept if you recognize the user and server and agree "
                         + "to participate.")
                 .addField("Requested by", requester.getMention(), true)
                 .addField("Server", "**" + serverName + "**", true)
@@ -146,9 +153,10 @@ public class ConsentCommand implements SlashCommandInterface {
 
     private String consentMessage(ConsentMode mode, String ownerUserId) {
         return switch (mode) {
-            case SELF_ONLY -> "Consent updated to **self only**. Only you can manage your restraints.";
             case ASK -> "Consent updated to **ask**. Other users must request your approval before changing your restraints or locks.";
             case EXPOSED -> "Consent updated to **exposed**. Other users can manage your restraints and locks.";
+            case PUBLIC -> "Consent updated to **public**. Other users can manage your restraints and locks, "
+                    + "but you cannot remove or replace your own restraints. `/safeword` still works.";
             case OWNER -> "Consent updated to **owner**. Only <@" + ownerUserId
                     + "> can manage your restraints and locks.";
             case DISABLED -> "Consent **disabled**. No restraints or locks can be managed; `/safeword` remains available.";

@@ -83,7 +83,7 @@ public class ConsentRestraintButtonListener {
                         case LOCKED -> "Request accepted, but the restraint is now locked and could not be changed.";
                         case MITTS_ACTIVE -> "Request accepted, but active mitts now prevent this change.";
                         case TOY_SUIT_ACTIVE -> "Request accepted, but an active toy suit prevents this change.";
-                        case CONSENT_DENIED -> "The approved request could not be applied.";
+                        case CONSENT_DENIED, SELF_REMOVAL_DENIED -> "The approved request could not be applied.";
                     };
                     Mono<Void> editRequest = event.edit(message).withComponents();
                     if (result != RestraintStateService.StateUpdateResult.UPDATED) return editRequest;

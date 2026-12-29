@@ -1,6 +1,8 @@
 package com.cixtrowolf.protoseal.persistence.consent;
 
 import com.cixtrowolf.protoseal.model.restraint.GagIntensity;
+import com.cixtrowolf.protoseal.model.restraint.RestraintZone;
+import com.cixtrowolf.protoseal.persistence.restraint.RestraintStateRepository;
 import com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService;
 import com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository;
 import org.springframework.stereotype.Service;
@@ -9,6 +11,7 @@ import org.springframework.transaction.annotation.Isolation;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -19,11 +22,14 @@ public class ConsentService {
     private final ConsentRestraintRequestRepository restraintRequestRepository;
     private final RestraintGuardService guard;
     private final ToySuitRequestRepository toyRequests;
+    private final RestraintStateRepository restraintStates;
 
     public ConsentService(ConsentSettingRepository repository,
                           ConsentOwnerRequestRepository ownerRequestRepository,
                           ConsentRestraintRequestRepository restraintRequestRepository,
-                          RestraintGuardService guard, ToySuitRequestRepository toyRequests) {
+                          RestraintGuardService guard, ToySuitRequestRepository toyRequests,
+                          RestraintStateRepository restraintStates) {
+        this.restraintStates = restraintStates;
         this.repository = repository;
         this.ownerRequestRepository = ownerRequestRepository;
         this.restraintRequestRepository = restraintRequestRepository;
@@ -34,22 +40,28 @@ public class ConsentService {
     @Transactional(readOnly = true)
     public boolean canManageRestraints(String guildId, String targetUserId, String actorUserId) {
         var setting = repository.findByGuildIdAndUserId(guildId, targetUserId).orElse(null);
-        ConsentMode mode = setting == null ? ConsentMode.SELF_ONLY : setting.getMode();
+        ConsentMode mode = setting == null ? ConsentMode.ASK : setting.getMode();
 
         return switch (mode) {
-            case SELF_ONLY -> targetUserId.equals(actorUserId);
             case ASK -> targetUserId.equals(actorUserId);
-            case EXPOSED -> true;
+            case EXPOSED, PUBLIC -> true;
             case OWNER -> setting != null && actorUserId.equals(setting.getOwnerUserId());
             case DISABLED -> false;
         };
+    }
+
+    /** Public users may put restraints on themselves, but cannot remove or replace active ones. */
+    @Transactional(readOnly = true)
+    public boolean blocksSelfRemoval(String guildId, String targetUserId, String actorUserId) {
+        return targetUserId.equals(actorUserId)
+                && getConsentStatus(guildId, targetUserId).mode() == ConsentMode.PUBLIC;
     }
 
     @Transactional(readOnly = true)
     public ConsentStatus getConsentStatus(String guildId, String userId) {
         return repository.findByGuildIdAndUserId(guildId, userId)
                 .map(setting -> new ConsentStatus(setting.getMode(), setting.getOwnerUserId()))
-                .orElseGet(() -> new ConsentStatus(ConsentMode.SELF_ONLY, null));
+                .orElseGet(() -> new ConsentStatus(ConsentMode.ASK, null));
     }
 
     @Transactional(readOnly = true)
@@ -62,13 +74,25 @@ public class ConsentService {
     public void setGagIntensity(String guildId, String userId, GagIntensity intensity) {
         guard.lock(guildId, userId);
         var setting = repository.findByGuildIdAndUserId(guildId, userId)
-                .orElseGet(() -> repository.save(new ConsentSetting(guildId, userId, ConsentMode.SELF_ONLY, null)));
+                .orElseGet(() -> repository.save(new ConsentSetting(guildId, userId, ConsentMode.ASK, null)));
         setting.setGagIntensity(intensity);
     }
 
+    private boolean hasActiveRestraints(String guildId, String userId) {
+        return restraintStates.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0)
+                .stream().anyMatch(state -> state.getZone() != RestraintZone.NAMETAG);
+    }
+
+    /** Changes consent on the user's behalf; returns false while they have active restraints. */
     @Transactional
-    public void updateConsent(String guildId, String userId, ConsentMode mode, String ownerUserId) {
+    public boolean updateConsent(String guildId, String userId, ConsentMode mode, String ownerUserId) {
         guard.lock(guildId, userId);
+        if (hasActiveRestraints(guildId, userId)) return false;
+        replaceConsent(guildId, userId, mode, ownerUserId);
+        return true;
+    }
+
+    private void replaceConsent(String guildId, String userId, ConsentMode mode, String ownerUserId) {
         ownerRequestRepository.deleteByGuildIdAndRequesterUserId(guildId, userId);
         restraintRequestRepository.deleteByGuildIdAndTargetUserId(guildId, userId);
         toyRequests.deleteByGuildIdAndTargetId(guildId, userId);
@@ -78,14 +102,17 @@ public class ConsentService {
                         () -> repository.save(new ConsentSetting(guildId, userId, mode, ownerUserId)));
     }
 
+    /** Unconditional reset for safeword and administrator moderation. */
     @Transactional
     public void resetConsent(String guildId, String userId) {
-        updateConsent(guildId, userId, ConsentMode.SELF_ONLY, null);
+        guard.lock(guildId, userId);
+        replaceConsent(guildId, userId, ConsentMode.ASK, null);
     }
 
     @Transactional
-    public String createOwnerRequest(String guildId, String requesterUserId, String ownerUserId) {
+    public Optional<String> createOwnerRequest(String guildId, String requesterUserId, String ownerUserId) {
         guard.lock(guildId, requesterUserId);
+        if (hasActiveRestraints(guildId, requesterUserId)) return Optional.empty();
         String token = UUID.randomUUID().toString();
         Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
         ownerRequestRepository.findByGuildIdAndRequesterUserId(guildId, requesterUserId)
@@ -93,7 +120,7 @@ public class ConsentService {
                         request -> request.update(token, ownerUserId, expiresAt),
                         () -> ownerRequestRepository.save(new ConsentOwnerRequest(
                                 token, guildId, requesterUserId, ownerUserId, expiresAt)));
-        return token;
+        return Optional.of(token);
     }
 
     @Transactional
@@ -105,9 +132,7 @@ public class ConsentService {
     @Transactional(readOnly = true)
     public boolean requiresRestraintApproval(String guildId, String targetUserId, String actorUserId) {
         if (targetUserId.equals(actorUserId)) return false;
-        return repository.findByGuildIdAndUserId(guildId, targetUserId)
-                .map(setting -> setting.getMode() == ConsentMode.ASK)
-                .orElse(false);
+        return getConsentStatus(guildId, targetUserId).mode() == ConsentMode.ASK;
     }
 
     @Transactional
@@ -186,8 +211,7 @@ public class ConsentService {
         if (request.getExpiresAt().isBefore(Instant.now())) {
             return new RestraintRequestResponse(RestraintRequestResult.EXPIRED, null);
         }
-        var setting = repository.findByGuildIdAndUserId(request.getGuildId(), request.getTargetUserId()).orElse(null);
-        if (setting == null || setting.getMode() != ConsentMode.ASK) {
+        if (getConsentStatus(request.getGuildId(), request.getTargetUserId()).mode() != ConsentMode.ASK) {
             return new RestraintRequestResponse(RestraintRequestResult.CONSENT_CHANGED, null);
         }
         return new RestraintRequestResponse(
@@ -216,7 +240,10 @@ public class ConsentService {
             return new OwnerRequestResponse(OwnerRequestResult.REJECTED, request.getRequesterUserId());
         }
 
-        updateConsent(request.getGuildId(), request.getRequesterUserId(), ConsentMode.OWNER, request.getOwnerUserId());
+        if (!updateConsent(request.getGuildId(), request.getRequesterUserId(), ConsentMode.OWNER,
+                request.getOwnerUserId())) {
+            return new OwnerRequestResponse(OwnerRequestResult.RESTRAINED, request.getRequesterUserId());
+        }
         return new OwnerRequestResponse(OwnerRequestResult.ACCEPTED, request.getRequesterUserId());
     }
 
@@ -225,7 +252,8 @@ public class ConsentService {
         REJECTED,
         EXPIRED,
         NOT_FOUND,
-        NOT_INVITED_USER
+        NOT_INVITED_USER,
+        RESTRAINED
     }
 
     public record OwnerRequestResponse(OwnerRequestResult result, String requesterUserId) {

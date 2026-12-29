@@ -56,6 +56,12 @@ public class ConsentOwnerButtonListener {
                             .withEmbeds()
                             .then(notifyRequester(response.requesterUserId(),
                                     "❌ Your owner invitation was rejected. Your consent was not changed."));
+                    case RESTRAINED -> event.edit("The requester has active restraints, so their consent "
+                                    + "was not changed.")
+                            .withComponents()
+                            .withEmbeds()
+                            .then(notifyRequester(response.requesterUserId(),
+                                    "Your owner invitation could not be accepted while you have active restraints."));
                     case EXPIRED -> event.edit("⌛ This owner invitation has expired.")
                             .withComponents()
                             .withEmbeds();

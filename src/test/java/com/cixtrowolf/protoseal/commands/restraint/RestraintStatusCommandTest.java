@@ -50,7 +50,7 @@ class RestraintStatusCommandTest {
         var user = mock(User.class);
         when(user.getMention()).thenReturn("<@user>");
         var snapshot = new RestraintStateService.StatusSnapshot(List.of(state()),
-                new ConsentService.ConsentStatus(ConsentMode.SELF_ONLY, null), GagIntensity.DEFAULT,
+                new ConsentService.ConsentStatus(ConsentMode.ASK, null), GagIntensity.DEFAULT,
                 Optional.of(Rank.ALPHA), Optional.of(Instant.ofEpochSecond(2000000000)));
         var embed = command.createStatusEmbed(user, snapshot);
         assertEquals("**Timed toy suit lock** — expires <t:2000000000:R>", field(embed, "🔐 Lock status"));
@@ -64,7 +64,7 @@ class RestraintStatusCommandTest {
         var user = mock(User.class);
         when(user.getMention()).thenReturn("<@user>");
         var snapshot = new RestraintStateService.StatusSnapshot(List.of(locked),
-                new ConsentService.ConsentStatus(ConsentMode.SELF_ONLY, null), GagIntensity.DEFAULT,
+                new ConsentService.ConsentStatus(ConsentMode.ASK, null), GagIntensity.DEFAULT,
                 Optional.of(Rank.ALPHA), Optional.of(Instant.ofEpochSecond(2000000000)));
         String value = field(command.createStatusEmbed(user, snapshot), "🔐 Lock status");
         assertTrue(value.contains("**Timed toy suit lock**"));
@@ -97,7 +97,7 @@ class RestraintStatusCommandTest {
         var user = mock(User.class);
         when(user.getMention()).thenReturn("<@user>");
         return command.createStatusEmbed(user, new RestraintStateService.StatusSnapshot(states,
-                new ConsentService.ConsentStatus(ConsentMode.SELF_ONLY, null), GagIntensity.DEFAULT, rank,
+                new ConsentService.ConsentStatus(ConsentMode.ASK, null), GagIntensity.DEFAULT, rank,
                 Optional.empty()));
     }
 

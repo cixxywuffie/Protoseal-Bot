@@ -39,7 +39,7 @@ public class HelpCommand implements SlashCommandInterface {
                 + "`/timelock target minutes` — locks active restraints until the duration expires.\n"
                 + "`/lock target [type]` — locks all active restraints.\n"
                 + "`/rdstatus [target]` — shows a user's active restraints.\n"
-                + "`/safeword [target]` — resets restraint states; resetting another user requires administrator permission.\n\n"
+                + "`/safeword [target]` — clears restraints and resets consent to ask; targeting another user requires administrator permission.\n\n"
                 + "Use these commands only with the other person's consent.")
                 .withEphemeral(true);
     }

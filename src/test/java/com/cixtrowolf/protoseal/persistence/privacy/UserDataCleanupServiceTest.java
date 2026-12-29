@@ -46,7 +46,7 @@ class UserDataCleanupServiceTest {
 
         assertNull(otherMemberState.getLockType());
         assertNull(otherMemberState.getLockedByUserId());
-        assertEquals(ConsentMode.SELF_ONLY, otherMemberConsent.getMode());
+        assertEquals(ConsentMode.ASK, otherMemberConsent.getMode());
         assertNull(otherMemberConsent.getOwnerUserId());
         verify(restraintRepository).deleteByGuildIdAndUserId("guild", "departing");
         verify(consentRepository).deleteByGuildIdAndUserId("guild", "departing");

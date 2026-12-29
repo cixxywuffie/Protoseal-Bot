@@ -32,30 +32,62 @@ class ConsentServiceTest {
     @Mock
     private ConsentRestraintRequestRepository restraintRequestRepository;
 
+    @Mock
+    private com.cixtrowolf.protoseal.persistence.restraint.RestraintStateRepository restraintStateRepository;
+
     private ConsentService consentService;
 
     @BeforeEach
     void setUp() {
         consentService = new ConsentService(settingRepository, ownerRequestRepository, restraintRequestRepository,
                 org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.RestraintGuardService.class),
-                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository.class));
+                org.mockito.Mockito.mock(com.cixtrowolf.protoseal.persistence.toysuit.ToySuitRequestRepository.class),
+                restraintStateRepository);
     }
 
     @Test
-    void defaultsToSelfOnly() {
+    void activeRestraintsBlockConsentChangesButNotTheSafewordReset() {
+        when(restraintStateRepository.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc("guild", "target", 0))
+                .thenReturn(java.util.List.of(new com.cixtrowolf.protoseal.persistence.restraint.RestraintState(
+                        "guild", "target", com.cixtrowolf.protoseal.model.restraint.RestraintZone.GAG, 1, "gag")));
+        var setting = new ConsentSetting("guild", "target", ConsentMode.PUBLIC, null);
+        when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.of(setting));
+
+        assertFalse(consentService.updateConsent("guild", "target", ConsentMode.ASK, null));
+        assertTrue(consentService.createOwnerRequest("guild", "target", "owner").isEmpty());
+        assertEquals(ConsentMode.PUBLIC, setting.getMode());
+
+        consentService.resetConsent("guild", "target");
+        assertEquals(ConsentMode.ASK, setting.getMode());
+    }
+
+    @Test
+    void defaultsToAskForUsersWithoutSettings() {
         when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.empty());
 
         assertTrue(consentService.canManageRestraints("guild", "target", "target"));
         assertFalse(consentService.canManageRestraints("guild", "target", "other"));
+        assertTrue(consentService.requiresRestraintApproval("guild", "target", "other"));
     }
 
     @Test
-    void statusDefaultsToSelfOnlyWhenNoSettingExists() {
+    void userWithoutSettingsCanAcceptARequest() {
+        var request = new ConsentRestraintRequest("token", "guild", "target", "actor", "channel",
+                com.cixtrowolf.protoseal.model.restraint.RestraintZone.GAG, 1, "ball gag",
+                Instant.now().plusSeconds(60));
+        when(restraintRequestRepository.findByToken("token")).thenReturn(Optional.of(request));
+
+        assertEquals(ConsentService.RestraintRequestResult.ACCEPTED,
+                consentService.respondToRestraintRequest("token", "target", true).result());
+    }
+
+    @Test
+    void statusDefaultsToAskWhenNoSettingExists() {
         when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.empty());
 
         var status = consentService.getConsentStatus("guild", "target");
 
-        assertEquals(ConsentMode.SELF_ONLY, status.mode());
+        assertEquals(ConsentMode.ASK, status.mode());
         assertEquals(null, status.ownerUserId());
     }
 
@@ -68,6 +100,17 @@ class ConsentServiceTest {
 
         assertEquals(ConsentMode.OWNER, status.mode());
         assertEquals("owner", status.ownerUserId());
+    }
+
+    @Test
+    void publicAllowsEveryUserButBlocksSelfRemoval() {
+        var setting = new ConsentSetting("guild", "target", ConsentMode.PUBLIC, null);
+        when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.of(setting));
+
+        assertTrue(consentService.canManageRestraints("guild", "target", "other"));
+        assertTrue(consentService.canManageRestraints("guild", "target", "target"));
+        assertTrue(consentService.blocksSelfRemoval("guild", "target", "target"));
+        assertFalse(consentService.blocksSelfRemoval("guild", "target", "other"));
     }
 
     @Test
@@ -134,7 +177,7 @@ class ConsentServiceTest {
         when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.of(setting));
         consentService.resetConsent("guild", "target");
         assertEquals(GagIntensity.LIGHT, consentService.getGagIntensity("guild", "target"));
-        assertEquals(ConsentMode.SELF_ONLY, setting.getMode());
+        assertEquals(ConsentMode.ASK, setting.getMode());
     }
 
     @Test
@@ -176,7 +219,7 @@ class ConsentServiceTest {
                 .thenReturn(Optional.empty());
         var before = Instant.now().plusSeconds(24 * 60 * 60 - 2);
 
-        String token = consentService.createOwnerRequest("guild", "target", "owner");
+        String token = consentService.createOwnerRequest("guild", "target", "owner").orElseThrow();
 
         var captor = org.mockito.ArgumentCaptor.forClass(ConsentOwnerRequest.class);
         verify(ownerRequestRepository).save(captor.capture());
@@ -236,7 +279,7 @@ class ConsentServiceTest {
     void acceptingOwnerRequestActivatesOwnerConsent() {
         var request = requestExpiringAt(Instant.now().plusSeconds(60));
         stubRequester();
-        var setting = new ConsentSetting("guild", "target", ConsentMode.SELF_ONLY, null);
+        var setting = new ConsentSetting("guild", "target", ConsentMode.ASK, null);
         when(ownerRequestRepository.findByToken("token")).thenReturn(Optional.of(request));
         when(settingRepository.findByGuildIdAndUserId("guild", "target")).thenReturn(Optional.of(setting));
 
