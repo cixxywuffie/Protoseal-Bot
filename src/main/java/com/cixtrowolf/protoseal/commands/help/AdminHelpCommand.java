@@ -35,10 +35,10 @@ public class AdminHelpCommand implements SlashCommandInterface {
                 .onErrorReturn(false)
                 .flatMap(isAdministrator -> isAdministrator
                         ? event.reply("**Administrator commands**\n"
-                                        + "`/consentreset target` — resets a user's consent to `self_only` "
+                                        + "`/consentreset target` — resets a user's consent to `ask` "
                                         + "and removes their owner relationship.\n"
                                         + "`/safeword target` — removes another user's active restraints and locks "
-                                        + "in an emergency.\n"
+                                                                                + "and resets their consent in an emergency.\n"
                                         + "`/channelconfig block|unblock|list|clear` — blocks selected NSFW channels "
                                         + "where the bot should be unavailable.\n\n"
                                         + "`/channelconfig gag-effect enabled` — enables or disables webhook gag speech.\n"

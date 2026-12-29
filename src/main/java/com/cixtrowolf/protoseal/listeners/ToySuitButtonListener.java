@@ -113,6 +113,7 @@ public class ToySuitButtonListener {
             case LOCKED -> "The Toy Suit action could not be completed because restraints are locked.";
             case TIMELOCKED -> "The Toy Suit is timelocked until it expires. `/safeword` clears it immediately without restoration.";
             case CONSENT_DENIED -> "The Toy Suit action is not permitted by the current consent settings.";
+            case SELF_REPLACEMENT -> "In public mode you cannot replace your own active restraints with a Toy Suit.";
             case EXPIRED -> "This Toy Suit request has expired.";
             case NOT_FOUND -> "This Toy Suit request is no longer active.";
             case NOT_CONFIRMING_USER -> "Only the designated user can confirm or cancel this Toy Suit request.";

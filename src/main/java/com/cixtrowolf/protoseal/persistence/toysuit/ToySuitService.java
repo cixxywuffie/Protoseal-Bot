@@ -28,7 +28,8 @@ public class ToySuitService {
     public enum Rank { ALPHA, BETA, OMEGA }
     public enum Action { APPLY, REMOVE }
     public enum Result { APPLIED, REMOVED, ALREADY_ACTIVE, DIFFERENT_ACTIVE, NOT_ACTIVE, SELF_REMOVAL,
-        LOCKED, TIMELOCKED, CONSENT_DENIED, EXPIRED, NOT_FOUND, NOT_CONFIRMING_USER, CANCELLED }
+        LOCKED, TIMELOCKED, CONSENT_DENIED, EXPIRED, NOT_FOUND, NOT_CONFIRMING_USER, CANCELLED,
+        SELF_REPLACEMENT }
     public record Preparation(Result result, String token, boolean targetConfirmation) {}
     public record Response(Result result, String channelId, String targetId) {
         private static Response of(Result result) {
@@ -80,6 +81,9 @@ public class ToySuitService {
         }
         Result stateResult = checkState(guildId, targetId, action, rank);
         if (stateResult != null) return new Preparation(stateResult, null, false);
+        if (replacesOwnRestraints(guildId, targetId, actorId, action)) {
+            return new Preparation(Result.SELF_REPLACEMENT, null, false);
+        }
         String token = UUID.randomUUID().toString();
         requests.save(new ToySuitRequest(token, guildId, targetId, actorId, ask ? targetId : actorId,
                 channelId, action, rank, Instant.now().plus(Duration.ofMinutes(5)), durationMinutes));
@@ -110,6 +114,10 @@ public class ToySuitService {
         }
         Result stateResult = checkState(request.getGuildId(), request.getTargetId(), request.getAction(), request.getRank());
         if (stateResult != null) return Response.of(stateResult);
+        if (replacesOwnRestraints(request.getGuildId(), request.getTargetId(), request.getActorId(),
+                request.getAction())) {
+            return Response.of(Result.SELF_REPLACEMENT);
+        }
         if (request.getAction() == Action.APPLY) {
             apply(request.getGuildId(), request.getTargetId(), request.getRank(), request.getDurationMinutes(),
                     request.getChannelId());
@@ -138,6 +146,12 @@ public class ToySuitService {
         if (states.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, userId, 0)
                 .stream().anyMatch(RestraintState::isLocked)) return Result.LOCKED;
         return null;
+    }
+
+    private boolean replacesOwnRestraints(String guildId, String targetId, String actorId, Action action) {
+        return action == Action.APPLY && consent.blocksSelfRemoval(guildId, targetId, actorId)
+                && states.findByGuildIdAndUserIdAndLevelGreaterThanOrderByZoneAsc(guildId, targetId, 0)
+                .stream().anyMatch(state -> state.getZone() != RestraintZone.NAMETAG);
     }
 
     private void apply(String guildId, String userId, Rank rank, Long durationMinutes, String channelId) {

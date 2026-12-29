@@ -5,7 +5,7 @@ ProtoSeal is a consent-focused Discord bot for restraint-themed roleplay. It is 
 Created by [CixtroWolf](https://bsky.app/profile/bsky.cixtrowolf.com).
 
 > [!IMPORTANT]
-> ProtoSeal is intended for consenting adults and fictional roleplay. Server rules, moderation and clear communication between participants remain essential. `/safeword` is always available to clear a user's restraint state.
+> ProtoSeal is intended for consenting adults and fictional roleplay. Server rules, moderation and clear communication between participants remain essential. `/safeword` is always available to clear a user's restraint state and reset their consent.
 
 ## Features
 
@@ -29,13 +29,17 @@ Created by [CixtroWolf](https://bsky.app/profile/bsky.cixtrowolf.com).
 
 | Mode | Behaviour |
 | --- | --- |
-| `self_only` | Only the user can manage their own restraints. This is the default. |
-| `ask` | Other members may request restraint, lock and timelock changes; the user must accept each request before it is applied. |
+| `ask` | The user manages their own restraints. Other members may request restraint, lock and timelock changes, which apply only after the user accepts each one. This is the default. |
 | `exposed` | Other server members can apply restraints and locks to the user. |
+| `public` | Other members can apply and remove restraints and locks. The user can add restraints to free zones but cannot remove or replace active ones (name tags excepted); `/safeword` remains available. |
 | `owner` | Only an owner explicitly invited and accepted by the user can manage their restraints. |
 | `disabled` | Restraint interactions are disabled. The user can still use `/safeword`. |
 
-Consent is scoped to each Discord server. Administrators can use `/consentreset` to restore `self_only` if moderation intervention is required.
+Users cannot change their consent mode, accept a pending owner invitation, or reset their own consent with
+`/consentreset` while they have active restraints (name tags excepted). `/safeword` clears the restraints
+and resets consent to `ask`.
+
+Consent is scoped to each Discord server. Administrators can use `/consentreset` to restore another user's consent to `ask` if moderation intervention is required.
 
 ## Commands
 
@@ -69,10 +73,10 @@ Consent is scoped to each Discord server. Administrators can use `/consentreset`
 | `/timelock` | Lock all of a user's active restraints for 1 minute to 30 days. |
 | `/rdstatus` | Display a user's consent, active restraints and lock status. |
 | `/consent` | Configure the user's consent mode. |
-| `/safeword` | Clear the user's restraint state for the current server. |
+| `/safeword` | Clear the user's restraints and reset consent to `ask` for the current server. |
 | `/help` | Show public commands. |
 | `/adminhelp` | Show administrator commands. |
-| `/consentreset` | Reset a user's consent to `self_only` (administrator only). |
+| `/consentreset` | Reset a user's consent to `ask` (administrator only). |
 | `/channelconfig` | Configure allowed bot channels (administrator only). |
 
 ProtoSeal allows commands only in Discord text channels marked as age-restricted (NSFW).
@@ -292,6 +296,9 @@ and `DB_PASSWORD`. By default, the profile connects to the `mariadb` service fro
 `protoseal_dev` database and `protoseal` user. Set `DB_URL` and, when needed, `DB_USERNAME` in `.env`
 to use an external MariaDB instance instead. The production profile currently defaults `JPA_DDL_AUTO`
 to `update`; move to versioned migrations and set it to `validate` before a public launch.
+Databases created before the `public` consent mode have a check constraint that rejects it. ProtoSeal
+removes that constraint at startup, so the database user needs `ALTER` permission for that first start.
+The former `self_only` mode no longer exists: saved `self_only` settings are converted to `ask` at startup.
 The Toy Suit timelock adds nullable `duration_minutes` to `toy_suit_requests` and nullable
 `expires_at` and `channel_id` to `toy_suit_sessions`; installations using `validate` or `none` need a
 schema migration before upgrading. Existing sessions without an expiry remain indefinite. Existing

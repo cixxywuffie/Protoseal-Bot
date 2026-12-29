@@ -84,6 +84,10 @@ public class RestraintStateService {
             if (state.isLocked()) {
                 return StateUpdateResult.LOCKED;
             }
+            if (zone != RestraintZone.NAMETAG && state.getLevel() > 0
+                    && consentService.blocksSelfRemoval(guildId, userId, actorId)) {
+                return StateUpdateResult.SELF_REMOVAL_DENIED;
+            }
             state.updateLevel(level,name);
             if (level > 0 && activeLock.isPresent()) {
                 var lock = activeLock.get();
@@ -202,7 +206,7 @@ public class RestraintStateService {
     public void clearStates(String guildId, String userId) {
         guard.lock(guildId, userId);
         toyRequests.deleteByGuildIdAndTargetId(guildId, userId);
-        consentService.cancelRequestsForTarget(guildId, userId);
+        consentService.resetConsent(guildId, userId);
         toySuits.deleteByGuildIdAndUserId(guildId, userId);
         repository.deleteByGuildIdAndUserId(guildId, userId);
     }
@@ -242,7 +246,8 @@ public class RestraintStateService {
         LOCKED,
         MITTS_ACTIVE,
         TOY_SUIT_ACTIVE,
-        CONSENT_DENIED
+        CONSENT_DENIED,
+        SELF_REMOVAL_DENIED
     }
 
     public enum GagIntensityUpdateResult {

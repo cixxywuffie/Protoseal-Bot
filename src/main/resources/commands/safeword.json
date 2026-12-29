@@ -1,6 +1,6 @@
 {
   "name": "safeword",
-  "description": "Resets restraint states in this server.",
+  "description": "Clears restraints and resets consent in this server.",
   "type": 1,
   "options": [
     {

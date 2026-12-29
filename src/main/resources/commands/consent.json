@@ -9,9 +9,9 @@
       "type": 3,
       "required": true,
       "choices": [
-        { "name": "Self only", "value": "SELF_ONLY" },
         { "name": "Ask", "value": "ASK" },
         { "name": "Exposed", "value": "EXPOSED" },
+        { "name": "Public", "value": "PUBLIC" },
         { "name": "Owner", "value": "OWNER" },
         { "name": "Disabled", "value": "DISABLED" }
       ]

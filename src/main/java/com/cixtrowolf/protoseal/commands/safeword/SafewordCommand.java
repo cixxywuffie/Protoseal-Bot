@@ -69,8 +69,10 @@ public class SafewordCommand implements SlashCommandInterface {
                         return Mono.fromRunnable(() -> restraintStateService.clearStates(guildId.get(), target.getId().asString()))
                                 .subscribeOn(Schedulers.boundedElastic())
                                 .then(event.reply(isSelfTarget
-                                        ? "Safeword accepted. Your restraint states have been reset."
-                                        : "Safeword accepted. The user's restraint states have been reset."))
+                                        ? "Safeword accepted. Your restraints have been cleared and your consent "
+                                                + "reset to **ask**."
+                                        : "Safeword accepted. The user's restraints have been cleared and their "
+                                                + "consent reset to **ask**."))
                                 .doOnSuccess(ignored -> LOGGER.info(
                                         "Safeword used guildId={} actorId={} targetId={} selfTarget={}",
                                         guildId.get(), actorId, target.getId(), isSelfTarget))

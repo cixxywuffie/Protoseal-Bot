@@ -156,6 +156,10 @@ public class RestraintCommand implements SlashCommandInterface {
                     case CONSENT_DENIED -> event.reply(
                                     "That user's consent settings do not allow you to manage their restraints.")
                             .withEphemeral(true);
+                    case SELF_REMOVAL_DENIED -> event.reply(
+                                    "In public mode you cannot remove or replace your own restraints. "
+                                            + "Someone else can, or you can use `/safeword`.")
+                            .withEphemeral(true);
                 })
                 .doOnError(error -> LOGGER.error(
                         "Failed restraint command={} guildId={} actorId={} targetId={} zone={} level={}",
