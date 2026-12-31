@@ -9,7 +9,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-production
@@ -41,6 +41,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Java 21
         uses: actions/setup-java@v5
@@ -55,26 +58,185 @@ jobs:
           ./mvnw --batch-mode --no-transfer-progress verify
 
   release:
-    name: Create tag and GitHub Release
+    name: Publish image and GitHub Release
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG_NAME: ${{ inputs.tag_name }}
+      RELEASE_MARKER: protoseal-release:${{ github.repository }}:${{ github.run_id }}:${{ github.sha }}:${{ inputs.tag_name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Ensure tag does not exist
-        env:
-          TAG_NAME: ${{ inputs.tag_name }}
+      - name: Check ownership and reserve the release tag
+        id: reserve
         run: |
-          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
-            echo "::error::Tag $TAG_NAME already exists"
+          set -euo pipefail
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" > release.json 2> release-error.txt; then
+            jq -e --arg marker "<!-- $RELEASE_MARKER -->" --arg tag "$TAG_NAME" \
+              '.tag_name == $tag and (.body // "" | split("\n") | index($marker) != null)' release.json > /dev/null || {
+              echo "::error::An unrelated GitHub Release already uses $TAG_NAME"
+              exit 1
+            }
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' release-error.txt; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            cat release-error.txt >&2
             exit 1
           fi
 
-      - name: Create tag and release
+          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            if [[ "$(git cat-file -t "refs/tags/$TAG_NAME")" != tag ]] ||
+               [[ "$(git rev-parse "refs/tags/$TAG_NAME^{commit}")" != "$GITHUB_SHA" ]] ||
+               [[ "$(git for-each-ref --format='%(contents)' "refs/tags/$TAG_NAME")" != "$RELEASE_MARKER" ]]; then
+              echo "::error::Tag $TAG_NAME is not owned by this workflow run and validated SHA"
+              exit 1
+            fi
+          else
+            if [[ -f release.json ]] && jq -e '.id' release.json > /dev/null 2>&1; then
+              echo "::error::Existing release has lost its tag; refusing to recreate it"
+              exit 1
+            fi
+            git -c user.name=github-actions[bot] \
+              -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              tag -a "$TAG_NAME" "$GITHUB_SHA" -m "$RELEASE_MARKER"
+            git push origin "refs/tags/$TAG_NAME:refs/tags/$TAG_NAME"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Check whether this run already published its image
+        id: image
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ inputs.tag_name }}
-        run: gh release create "$TAG_NAME" --target "$GITHUB_SHA" --title "$TAG_NAME" --generate-notes
+          IMAGE: ${{ steps.reserve.outputs.image }}
+          RELEASE_EXISTS: ${{ steps.reserve.outputs.exists }}
+        run: |
+          set -euo pipefail
+          TOKEN_RESPONSE=$(curl --silent --show-error -w $'\n%{http_code}' \
+            --user "$GITHUB_ACTOR:$GH_TOKEN" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:${IMAGE#ghcr.io/}:pull")
+          TOKEN_STATUS=${TOKEN_RESPONSE##*$'\n'}
+          if [[ "$TOKEN_STATUS" == 403 && "$RELEASE_EXISTS" != true ]]; then
+            echo "Pull authorization is inconclusive; attempt only an immutable digest upload before checking the tag again."
+            echo "exists=unknown" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [[ "$TOKEN_STATUS" != 200 ]]; then
+            echo "::error::GHCR pull-token lookup failed with HTTP $TOKEN_STATUS"
+            exit 1
+          fi
+          REGISTRY_TOKEN=$(jq -er '.token' <<< "${TOKEN_RESPONSE%$'\n'*}")
+          echo "::add-mask::$REGISTRY_TOKEN"
+          STATUS=$(curl --silent --show-error -o image-manifest.json -w '%{http_code}' \
+            -H "Authorization: Bearer $REGISTRY_TOKEN" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/${IMAGE#ghcr.io/}/manifests/$TAG_NAME")
+          if [[ "$STATUS" == 200 ]]; then
+            docker pull "$IMAGE:$TAG_NAME"
+            docker image inspect "$IMAGE:$TAG_NAME" > image.json
+            jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" \
+              --arg version "$TAG_NAME" --arg source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              '.[0].Config.Labels |
+               .["io.protoseal.release-run"] == $run and
+               .["org.opencontainers.image.revision"] == $sha and
+               .["org.opencontainers.image.version"] == $version and
+               .["org.opencontainers.image.source"] == $source' image.json > /dev/null || {
+              echo "::error::An unrelated GHCR image already uses $TAG_NAME; refusing to overwrite it"
+              exit 1
+            }
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "digest=$(docker buildx imagetools inspect "$IMAGE:$TAG_NAME" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
+          elif [[ "$STATUS" == 404 ]]; then
+            if [[ "$RELEASE_EXISTS" == true ]]; then
+              echo "::error::Published release has lost its image; manual investigation required"
+              exit 1
+            fi
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::GHCR manifest lookup failed with HTTP $STATUS"
+            exit 1
+          fi
+
+      - name: Build and publish the validated SHA
+        id: build
+        if: steps.image.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          outputs: type=image,name=${{ steps.reserve.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            PROTOSEAL_VERSION=${{ inputs.tag_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.tag_name }}
+            io.protoseal.release-run=${{ github.run_id }}
+
+      - name: Assign the version tag without replacing an existing tag
+        if: steps.image.outputs.exists != 'true'
+        env:
+          IMAGE: ${{ steps.reserve.outputs.image }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          REGISTRY_TOKEN=$(curl --fail --silent --show-error \
+            --user "$GITHUB_ACTOR:$GH_TOKEN" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:${IMAGE#ghcr.io/}:pull" | jq -er '.token')
+          echo "::add-mask::$REGISTRY_TOKEN"
+          STATUS=$(curl --silent --show-error -o image-manifest.json -w '%{http_code}' \
+            -H "Authorization: Bearer $REGISTRY_TOKEN" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/${IMAGE#ghcr.io/}/manifests/$TAG_NAME")
+          if [[ "$STATUS" != 404 ]]; then
+            echo "::error::GHCR tag appeared during the build or lookup failed (HTTP $STATUS); rerun to verify ownership"
+            exit 1
+          fi
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$IMAGE:$TAG_NAME" "$IMAGE@$IMAGE_DIGEST"
+          [[ "$(docker buildx imagetools inspect "$IMAGE:$TAG_NAME" --format '{{.Manifest.Digest}}')" == "$IMAGE_DIGEST" ]] || {
+            echo "::error::Published tag does not match the built digest"
+            exit 1
+          }
+
+      - name: Publish or verify the GitHub Release after GHCR succeeds
+        env:
+          IMAGE: ${{ steps.reserve.outputs.image }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest || steps.image.outputs.digest }}
+          RELEASE_EXISTS: ${{ steps.reserve.outputs.exists }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "::error::Missing valid published image digest"
+            exit 1
+          }
+          IMAGE_LINE="Image: \`$IMAGE:$TAG_NAME\` (\`$IMAGE@$IMAGE_DIGEST\`)"
+          if [[ "$RELEASE_EXISTS" == true ]]; then
+            jq -e --arg image "$IMAGE_LINE" \
+              '.draft == false and (.body // "" | split("\n") | index($image) != null)' release.json > /dev/null || {
+              echo "::error::Existing release is incomplete or references another image; refusing to edit it"
+              exit 1
+            }
+            echo "This workflow run already published the release and image."
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG_NAME" -f target_commitish="$GITHUB_SHA" --jq '.body' > release-notes.md
+            printf '\n%s\n\n<!-- %s -->\n' "$IMAGE_LINE" "$RELEASE_MARKER" >> release-notes.md
+            gh release create "$TAG_NAME" --verify-tag --title "$TAG_NAME" --notes-file release-notes.md
+          fi
