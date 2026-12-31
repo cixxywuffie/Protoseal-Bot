@@ -6,7 +6,9 @@ COPY .mvn .mvn
 RUN mvn -B -DskipTests dependency:go-offline
 
 COPY src src
-RUN mvn -B -DskipTests clean package
+ARG PROTOSEAL_VERSION=development
+RUN printf '%s\n' "$PROTOSEAL_VERSION" > src/main/resources/protoseal-version.txt \
+    && mvn -B -DskipTests clean package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
