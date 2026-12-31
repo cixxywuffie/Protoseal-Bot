@@ -14,6 +14,12 @@ public class AboutCommand implements SlashCommandInterface {
     private static final String SOURCE_URL = "https://github.com/cixxywuffie/kinksterBot";
     private static final String AUTHOR_URL = "https://bsky.app/profile/cixtrowolf.com";
 
+    private final VersionService versionService;
+
+    public AboutCommand(VersionService versionService) {
+        this.versionService = versionService;
+    }
+
     @Override
     public String getName() {
         return "about";
@@ -21,6 +27,12 @@ public class AboutCommand implements SlashCommandInterface {
 
     @Override
     public Mono<Void> handle(ChatInputInteractionEvent event) {
+        return event.deferReply().withEphemeral(true)
+                .then(versionService.checkForUpdates())
+                .flatMap(update -> event.editReply().withEmbeds(createEmbed(update)).then());
+    }
+
+    private EmbedCreateSpec createEmbed(VersionService.UpdateCheck update) {
         var embed = EmbedCreateSpec.builder()
                 .color(Color.of(EMBED_COLOR))
                 .title("About ProtoSeal")
@@ -29,9 +41,10 @@ public class AboutCommand implements SlashCommandInterface {
                 .addField("Source code", "[View the repository](" + SOURCE_URL + ")", false)
                 .addField("Author", "[CixtroWolf](" + AUTHOR_URL + ")", true)
                 .addField("License", "GNU AGPL-3.0", true)
+                .addField("Version", versionService.currentVersion(), true)
+                .addField("Updates", update.message(), false)
                 .footer("Use ProtoSeal only between consenting adults.", null)
                 .build();
-
-        return event.reply().withEmbeds(embed).withEphemeral(true);
+        return embed;
     }
 }

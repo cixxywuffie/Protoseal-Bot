@@ -283,6 +283,18 @@ The image can also be built without Compose:
 podman build -t protoseal:dev .
 ```
 
+The Dockerfile accepts `PROTOSEAL_VERSION`, defaulting to `development`. It writes
+`src/main/resources/protoseal-version.txt` during the build, so the Spring Boot jar contains
+`BOOT-INF/classes/protoseal-version.txt`. A release build supplies the exact tag, including `v`:
+
+```bash
+podman build --build-arg PROTOSEAL_VERSION=v1.2.3 -t protoseal:v1.2.3 .
+```
+
+This is build-time metadata, not a runtime environment variable or the Maven artifact version.
+The application version reader loads `protoseal-version.txt` from the classpath and treats a
+missing resource as development; direct Maven builds do not generate this file.
+
 Available Spring profiles:
 
 | Profile | Database | Intended use |
@@ -319,6 +331,11 @@ On Linux or macOS:
 ```
 
 The suite covers consent authorization, owner invitations, lock propagation, restraint persistence, database conversions and Discord command manifests.
+CI uses Java 21 and `./mvnw --batch-mode --no-transfer-progress verify`, including tests and packaging.
+Tests use test configuration and H2, not the development/production MariaDB volume; they do not
+require a live Discord connection, a real bot token, SSH secrets or GHCR credentials.
+For interactive development testing, use a separate Discord application/server and separate
+database credentials; never reuse production data or tokens.
 
 ## CI/CD with GitHub Actions
 
@@ -328,7 +345,7 @@ contributions to a public repository.
 
 For pushes to `develop`, `.github/workflows/deploy.yml` validates the branch and runs the same Maven
 verification before deployment. Only if those jobs succeed does its deployment job connect to the
-development server over SSH, switch to the selected branch, fast-forward its checkout and rebuild the
+development server over SSH, switch to the selected commit in a detached checkout and rebuild the
 Compose services. It can also be started manually from the Actions tab: enter the desired `develop` or
 `feature/*` branch in the `branch` field, then choose an action. `test-only` validates the selected
 branch without contacting the server, while `deploy` runs the same mandatory tests and then deploys
@@ -336,11 +353,77 @@ the exact resolved commit. Pushes to `develop` continue to test and deploy autom
 
 Production releases and deployments are deliberately separate. Start `.github/workflows/release.yml`
 manually from `main`, enter a semantic tag name such as `v1.2.3` in `tag_name`, and run it to validate,
-test and create the corresponding tag and GitHub Release. When that version is ready to deploy, start
+test the dispatch SHA, reserve an annotated Git tag, build and publish
+`ghcr.io/<owner>/<repository>:v1.2.3`, and only then publish the GitHub Release with the image digest.
+The repository path is lowercase. Tests and the Docker build both check out the same immutable SHA,
+even if `main` advances while the run is executing. The image embeds the exact tag via
+`PROTOSEAL_VERSION` and carries OCI source, revision and version labels.
+No `latest` tag is updated, and publication does not rely on tag/release events emitted by
+`GITHUB_TOKEN` starting another workflow.
+Historical GitHub Releases may have no GHCR image. They remain valid historical releases, but an
+image must not be assumed to exist merely because a release/tag exists. This workflow does not
+backfill or modify them; publish a new unused version to obtain a versioned image.
+
+When that version is ready to deploy, start
 `.github/workflows/deploy-production.yml` manually from `main` and enter the existing tag. It resolves
 and validates the tag, checks out and tests exactly that version, and only then deploys its commit. A
 successful development deployment can therefore never promote itself to production. Both deployment
 workflows leave the server's `.env` file and the `mariadb-data` volume untouched.
+
+### GHCR installation and publication
+
+Enable Actions and allow this workflow's `GITHUB_TOKEN` to write repository contents and packages.
+Only the publication job requests `contents: write` and `packages: write`; validation and tests
+retain `contents: read`. No personal access token or SSH secret is needed for release publication.
+If the GHCR package already exists, grant this repository Actions access to it under package
+settings. New packages may be private; explicitly set public visibility if anonymous pulls are desired.
+
+Download the published image using Docker or Podman:
+
+```bash
+docker pull ghcr.io/<owner>/<repository>:v1.2.3
+# Prefer the immutable digest recorded in the GitHub Release:
+docker pull ghcr.io/<owner>/<repository>@sha256:<digest>
+```
+
+For a private package, authenticate with `docker login ghcr.io` using a token with `read:packages`
+and appropriate package access; pass the token via `--password-stdin`, not a command-line argument.
+Run the image with the environment and MariaDB configuration described above. Compose currently
+builds from source, so using the downloaded image requires a local Compose override replacing the
+bot's build configuration with `image: ghcr.io/<owner>/<repository>@sha256:<digest>` and starting
+without `--build`. Do not remove the database volume. The existing production deployment workflow
+continues to rebuild its tested Git tag; it does not automatically consume GHCR or pass the version
+build argument, so that source-built container retains the `development` metadata default.
+
+### Recovery and ownership
+
+Release runs are serialized. Annotated Git tags, image labels and release notes record the workflow
+run ID and validated SHA. Use **Re-run all jobs** on the original run after a partial failure:
+an owned tag is reused, an already published owned image is verified and not rebuilt, and an owned
+release referencing the same image digest is left unchanged. A failure after reserving the Git tag
+may leave that tag without an image/release; a failure after uploading by digest may leave untagged
+GHCR content; a failure after image publication may leave an image without a GitHub Release.
+These states are recoverable by rerunning the same run.
+
+A fresh manual dispatch has a different run ID and cannot adopt even an identical version/SHA
+from another run. Existing unrelated tags, images or releases cause a failure, never a force push,
+image retag or release edit. Authentication, registry and API failures also stop publication.
+An owned release with a missing image/tag, or inconsistent metadata, requires manual investigation;
+do not delete or replace artifacts merely to bypass ownership checks.
+
+The image is uploaded by digest first, then the version tag is checked again immediately before
+assignment. For a first package publication, GHCR may reject the preliminary pull-token request with
+HTTP 403. That response is **not** treated as proof that the package/tag is absent: the workflow may
+only attempt an authenticated upload by immutable digest, which cannot replace a version tag.
+Successful upload establishes package access; the workflow then requests a pull token again and
+requires an actual HTTP 404 manifest response before assigning the version tag. If push authorization
+fails, the second token request fails, or a tag already exists, publication stops without creating a
+GitHub Release. An existing owned release never uses this bootstrap path.
+
+GHCR does not offer an atomic create-only tag operation: the workflow concurrency lock
+serializes these runs, but cannot exclude an external publisher racing the final check. Restrict
+package write access to this release workflow and coordinate all other publishers; do not grant
+other workflows/tokens permission to reuse release tags.
 
 Before enabling deployment:
 
@@ -349,7 +432,8 @@ Before enabling deployment:
 2. Give that user read access to the GitHub repository and permission to run Docker without an
    interactive password prompt.
 3. Create GitHub environments named `development` and `production` under **Settings > Environments**.
-   Configure a required reviewer for `production` to protect manual releases.
+   Configure a required reviewer for `production` to protect production deployments; the release
+   publication workflow does not use that environment.
 4. Add the following secrets separately to each environment. The names stay the same while their
    values point to the corresponding server:
 
@@ -368,6 +452,8 @@ silently selecting a later, untested commit. A failed
 test prevents its corresponding deployment, and deployments to each environment are serialized
 independently. Create versions through **🏷️ Create version** using an unused `vMAJOR.MINOR.PATCH` value.
 Deploy them separately through **🚀 Deploy production** by providing an existing tag from `main`.
+Wait until the release workflow has completed image and GitHub Release publication before deploying;
+tag reservation alone does not mean publication succeeded.
 If the server-side Docker build fails, Compose leaves the currently running containers in place and
 reports the failed deployment.
 
